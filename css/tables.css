@@ -1,0 +1,66 @@
+.table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    white-space: nowrap;
+}
+
+th {
+    color: #52606d;
+    background: #f1f3f5;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+th, td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+tbody tr:hover {
+    background: #f7f9fa;
+}
+
+td button {
+    padding: 5px 8px;
+    margin-right: 5px;
+}
+
+.table-wrap a {
+    color: var(--blue);
+}
+
+
+.order-lifecycle {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.order-lifecycle label {
+    font-weight: 600;
+}
+
+.order-lifecycle select {
+    min-width: 190px;
+    padding: 9px;
+    border: 1px solid #dddddd;
+    border-radius: 4px;
+}
+
+.order-lifecycle p {
+    margin: 0;
+    color: #666666;
+    font-size: 13px;
+}
+
+#records td small {
+    color: #b84b4b;
+}

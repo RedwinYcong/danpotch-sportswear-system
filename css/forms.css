@@ -1,0 +1,90 @@
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+input, select {
+    background: var(--white);
+    border: 1px solid #c5cbd0;
+    border-radius: 4px;
+    padding: 9px 10px;
+    max-width: 100%;
+}
+
+.toolbar input[type="search"] {
+    min-width: 220px;
+    flex: 1;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.form-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-weight: 600;
+}
+
+.form-grid input, .form-grid select {
+    width: 100%;
+    font-weight: 400;
+}
+
+.form-grid .full, .form-preview {
+    grid-column: 1 / -1;
+}
+
+.form-preview {
+    background: #f0f4f7;
+    padding: 12px;
+    margin: 0;
+}
+
+dialog {
+    width: min(740px, calc(100% - 28px));
+    max-height: 90vh;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 22px;
+}
+
+dialog::backdrop {
+    background: rgba(15, 30, 45, 0.5);
+}
+
+.dialog-heading, .dialog-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.dialog-actions {
+    margin-top: 20px;
+    margin-bottom: 0;
+    justify-content: flex-end;
+}
+
+.error {
+    color: var(--red);
+}
+
+.file-label input {
+    display: block;
+    margin-top: 8px;
+}
+
+@media (max-width: 560px) {
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+}
