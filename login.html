@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>Sign In | Danpotch Sportswear</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/forms.css">
+    <link rel="stylesheet" href="css/auth.css">
+    <script src="js/auth-api.js" defer></script>
+    <script src="js/login.js" defer></script>
+</head>
+<body class="auth-page">
+    <main class="panel auth-card" aria-labelledby="login-title">
+        <p class="auth-brand">Danpotch Sportswear</p>
+        <h1 id="login-title">Internal system sign in</h1>
+        <p class="auth-intro">Owner and Employee access only.</p>
+        <form id="login-form" class="auth-form" hidden>
+            <label for="username">Username
+                <input id="username" name="username" type="text" required maxlength="40" pattern="[a-zA-Z0-9._-]+" autocomplete="username" autocapitalize="none" spellcheck="false">
+            </label>
+            <label for="password">Password
+                <input id="password" name="password" type="password" required autocomplete="current-password">
+            </label>
+            <p id="login-error" class="auth-error" role="alert" hidden></p>
+            <button id="login-submit" class="primary" type="submit">Sign In</button>
+        </form>
+        <p class="auth-note">Authorized staff only. No customer or Developer account is available.</p>
+    </main>
+    <noscript>This sign-in page requires JavaScript. Enable JavaScript and reload.</noscript>
+</body>
+</html>

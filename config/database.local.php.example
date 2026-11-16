@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Copy this file to database.local.php and enter an existing dedicated account.
+ * Do not commit database.local.php. No database account is created by Phase 1.
+ *
+ * For XAMPP socket connections, set host to an empty string and socket to:
+ * /Applications/XAMPP/xamppfiles/var/mysql/mysql.sock
+ */
+return [
+    'host' => '127.0.0.1',
+    'port' => 3306,
+    'socket' => '',
+    'database' => 'danpotch_sportswear',
+    'username' => 'your_existing_database_user',
+    'password' => 'your_existing_database_password',
+];

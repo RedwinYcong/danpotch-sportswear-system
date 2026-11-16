@@ -1,29 +1,212 @@
 document.addEventListener("DOMContentLoaded", function () {
-    setupCrud({
-        getRows: function (data) { return data.customers; },
-        searchText: function (item) { return item.id + " " + item.name + " " + item.team + " " + item.phone; },
-        filterValue: function () { return ""; },
-        prepare: function () {},
-        renderRow: function (row, item, data) {
-            const orders = data.orders.filter(function (order) { return order.customerId === item.id; });
-            const value = orders.reduce(function (sum, order) { return sum + orderTotal(order); }, 0);
-            [item.id, item.name, item.phone, item.team, orders.length, money(value)].forEach(function (value) { cell(row, value); });
-        },
-        detail: function (item, data) {
-            const history = data.orders.filter(function (order) { return order.customerId === item.id; });
-            return ["Customer: " + item.name, "Phone: " + item.phone, "Email: " + item.email, "Team: " + item.team, "Address: " + item.address, "Notes: " + item.notes, "Order history: " + (history.map(function (order) { return order.id + " (" + money(orderTotal(order)) + ")"; }).join(", ") || "No orders")];
-        },
-        save: function (data, values, id) {
-            if (!values.name.trim() || !values.phone.trim()) return "Name and phone number are required.";
-            values.id = id || nextId(data.customers, "CUS");
-            if (id) Object.assign(getRecord(data.customers, id), values);
-            else data.customers.push(values);
-            return "";
-        },
-        remove: function (data, item) {
-            if (data.orders.some(function (order) { return order.customerId === item.id; })) return "Cannot delete a customer with existing orders.";
-            data.customers = data.customers.filter(function (record) { return record.id !== item.id; });
-            return "";
+    const search = document.getElementById("search");
+    const filter = document.getElementById("filter");
+    const dialog = document.getElementById("editor");
+    const detail = document.getElementById("detail-dialog");
+    const form = document.getElementById("record-form");
+    const formError = document.getElementById("form-error");
+    const saveButton = form.querySelector("button[type=submit]");
+    const fields = ["name", "phone", "email", "team", "address", "notes"];
+    let customers = [];
+    let editingId = "";
+    let isOwner = false;
+    let mutationPending = false;
+
+    function money(value) {
+        return new Intl.NumberFormat("en-PH", {
+            style: "currency",
+            currency: "PHP"
+        }).format(Number(value) || 0);
+    }
+
+    function handleError(error, target) {
+        if (error.status === 401) {
+            window.location.replace("login.html");
+            return;
+        }
+        if (error.code === "PASSWORD_CHANGE_REQUIRED") {
+            window.location.replace("change-password.html");
+            return;
+        }
+
+        const message = error.message || "The request could not be completed.";
+        if (target) {
+            target.textContent = message;
+        } else {
+            notify(message);
+        }
+    }
+
+    function render() {
+        const tbody = document.getElementById("records");
+        const query = search.value.toLowerCase().trim();
+        const matching = customers.filter(function (item) {
+            const searchText = [item.id, item.name, item.team, item.phone]
+                .map(function (value) { return value || ""; })
+                .join(" ")
+                .toLowerCase();
+            return searchText.includes(query);
+        });
+
+        tbody.replaceChildren();
+        matching.forEach(function (item) {
+            const row = document.createElement("tr");
+            [
+                item.id,
+                item.name,
+                item.phone,
+                item.team,
+                item.orderCount,
+                money(item.totalValue)
+            ].forEach(function (value) {
+                cell(row, value);
+            });
+
+            const actions = document.createElement("td");
+            actionButton(actions, "View", async function () {
+                try {
+                    const data = await DanpotchAuth.request(
+                        "api/customers/index.php?id=" + encodeURIComponent(item.id),
+                        "GET"
+                    );
+                    showDetail(data.customer);
+                } catch (error) {
+                    handleError(error);
+                }
+            });
+            actionButton(actions, "Edit", function () {
+                openEditor(item);
+            });
+            if (isOwner) {
+                actionButton(actions, "Delete", function () {
+                    removeCustomer(item);
+                });
+            }
+            row.appendChild(actions);
+            tbody.appendChild(row);
+        });
+
+        document.getElementById("empty-state").hidden = matching.length > 0;
+    }
+
+    async function refresh() {
+        const data = await DanpotchAuth.request("api/customers/index.php", "GET");
+        customers = data.customers;
+        render();
+    }
+
+    function showDetail(item) {
+        const container = document.getElementById("detail-content");
+        const history = item.orders.map(function (order) {
+            return order.id + " (" + money(order.totalValue) + ")";
+        }).join(", ");
+        const lines = [
+            "Customer: " + item.name,
+            "Phone: " + (item.phone || ""),
+            "Email: " + (item.email || ""),
+            "Team: " + (item.team || ""),
+            "Address: " + (item.address || ""),
+            "Notes: " + (item.notes || ""),
+            "Order history: " + (history || "No orders")
+        ];
+
+        container.replaceChildren();
+        lines.forEach(function (line) {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = line;
+            container.appendChild(paragraph);
+        });
+        detail.showModal();
+    }
+
+    function openEditor(item) {
+        editingId = item ? item.id : "";
+        form.reset();
+        formError.textContent = "";
+        document.getElementById("dialog-title").textContent = item ? "Edit Record" : "Add Record";
+        form.elements.id.value = editingId;
+        fields.forEach(function (field) {
+            form.elements[field].value = item && item[field] ? item[field] : "";
+        });
+        dialog.showModal();
+    }
+
+    async function removeCustomer(item) {
+        if (mutationPending) return;
+        if (!confirm("Delete " + item.id + "? This cannot be undone.")) return;
+
+        mutationPending = true;
+        try {
+            await DanpotchAuth.request("api/customers/delete.php", "POST", { id: item.id });
+            notify("Record deleted.");
+            await refresh();
+        } catch (error) {
+            handleError(error);
+        } finally {
+            mutationPending = false;
+        }
+    }
+
+    form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        if (mutationPending) return;
+
+        const values = Object.fromEntries(new FormData(form).entries());
+        if (!values.name.trim() || !values.phone.trim()) {
+            formError.textContent = "Name and phone number are required.";
+            return;
+        }
+
+        mutationPending = true;
+        saveButton.disabled = true;
+        formError.textContent = "";
+        try {
+            await DanpotchAuth.request("api/customers/save.php", "POST", values);
+            dialog.close();
+            editingId = "";
+            notify("Record saved successfully.");
+            await refresh();
+        } catch (error) {
+            handleError(error, dialog.open ? formError : null);
+        } finally {
+            mutationPending = false;
+            saveButton.disabled = false;
         }
     });
+
+    search.addEventListener("input", render);
+    filter.addEventListener("change", render);
+    document.getElementById("add-button").addEventListener("click", function () {
+        openEditor(null);
+    });
+    document.getElementById("close-dialog").addEventListener("click", function () {
+        dialog.close();
+    });
+    document.getElementById("cancel-dialog").addEventListener("click", function () {
+        dialog.close();
+    });
+    document.getElementById("close-detail").addEventListener("click", function () {
+        detail.close();
+    });
+
+    (async function initialize() {
+        try {
+            const session = await DanpotchAuth.session();
+            if (!session.authenticated) {
+                window.location.replace("login.html");
+                return;
+            }
+            if (session.user.mustChangePassword) {
+                window.location.replace("change-password.html");
+                return;
+            }
+
+            isOwner = session.user.role === "Owner";
+            document.querySelector(".user-role").textContent =
+                session.user.fullName + " · " + session.user.role;
+            await refresh();
+        } catch (error) {
+            handleError(error);
+        }
+    })();
 });

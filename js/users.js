@@ -1,99 +1,190 @@
-/* Shared, beginner-friendly record editor for the new frontend modules. */
+/* MariaDB-backed User Management. The server enforces Owner-only access. */
 document.addEventListener("DOMContentLoaded", function () {
-    const moduleName = document.body.dataset.page;
-    const storageName = "jersey-v4-" + moduleName;
     const table = document.getElementById("records");
     const dialog = document.getElementById("editor");
     const form = document.getElementById("record-form");
     const search = document.getElementById("search");
     const errorBox = document.getElementById("form-error");
-    let records = JSON.parse(localStorage.getItem(storageName) || "[]");
+    const addButton = document.getElementById("add-button");
+    const saveButton = form.querySelector("button[type=submit]");
+    const passwordField = form.elements.password;
+    const confirmationField = form.elements.passwordConfirmation;
+    let users = [];
+    let editingId = "";
+    let isOwner = false;
+    let mutationPending = false;
 
-    if (moduleName === "designs") {
-        const orderSelect = document.getElementById("entry-order");
-        loadData().orders.forEach(function (order) {
-            const option = document.createElement("option");
-            option.value = order.id;
-            option.textContent = order.id + " — " + order.team;
-            orderSelect.appendChild(option);
-        });
-    }
+    function handleError(error, target) {
+        if (error.status === 401) {
+            window.location.replace("login.html");
+            return;
+        }
+        if (error.code === "PASSWORD_CHANGE_REQUIRED") {
+            window.location.replace("change-password.html");
+            return;
+        }
 
-    function save() {
-        localStorage.setItem(storageName, JSON.stringify(records));
+        const message = error.message || "The request could not be completed.";
+        if (target) {
+            target.textContent = message;
+        } else {
+            notify(message);
+        }
     }
 
     function render() {
-        table.replaceChildren();
-        const query = search.value.toLowerCase();
-        const filtered = records.filter(function (record) {
-            return Object.values(record).join(" ").toLowerCase().includes(query);
+        const query = search.value.toLowerCase().trim();
+        const matching = users.filter(function (item) {
+            const searchText = [item.fullName, item.username, item.role, item.status]
+                .map(function (value) { return value || ""; })
+                .join(" ")
+                .toLowerCase();
+            return searchText.includes(query);
         });
-        document.getElementById("empty-state").hidden = filtered.length > 0;
-        filtered.forEach(function (record) {
+
+        table.replaceChildren();
+        matching.forEach(function (item) {
             const row = document.createElement("tr");
-            const columns = moduleName === "designs"
-                ? [record.orderId, record.playerName, record.number, record.size, record.approval]
-                : [record.name, record.username, record.role, record.status];
-            columns.forEach(function (value) {
-                const column = document.createElement("td");
-                column.textContent = value || "";
-                row.appendChild(column);
+            [item.fullName, item.username, item.role, item.status].forEach(function (value) {
+                cell(row, value);
             });
+
             const actions = document.createElement("td");
-            actionButton(actions, "Edit", function () { openEditor(record); });
-            actionButton(actions, "Delete", function () {
-                if (!confirm("Delete this record?")) return;
-                records = records.filter(function (item) { return item.id !== record.id; });
-                save();
-                render();
-            });
+            actionButton(actions, "Edit", function () { openEditor(item); });
+            if (isOwner && item.status === "Active") {
+                actionButton(actions, "Deactivate", function () { deactivateUser(item); });
+            }
             row.appendChild(actions);
             table.appendChild(row);
         });
+
+        document.getElementById("empty-state").hidden = matching.length > 0;
+    }
+
+    async function refresh() {
+        const data = await DanpotchAuth.request("api/users/index.php", "GET");
+        users = data.users;
+        render();
     }
 
     function openEditor(record) {
+        const creating = !record;
+        editingId = record ? record.id : "";
         form.reset();
         errorBox.textContent = "";
-        form.elements.id.value = record ? record.id : "";
-        if (record) {
-            Object.keys(record).forEach(function (key) {
-                if (form.elements[key]) form.elements[key].value = record[key];
-            });
-        }
-        document.getElementById("dialog-title").textContent = record ? "Edit Record" : "Add Record";
+        document.getElementById("dialog-title").textContent = creating ? "Add Record" : "Edit Record";
+        form.elements.id.value = editingId;
+        form.elements.fullName.value = record ? record.fullName : "";
+        form.elements.username.value = record ? record.username : "";
+        form.elements.role.value = record ? record.role : "Employee";
+        form.elements.status.value = record ? record.status : "Active";
+        passwordField.value = "";
+        confirmationField.value = "";
+        passwordField.required = creating;
+        confirmationField.required = creating;
+        passwordField.placeholder = creating ? "" : "Leave blank to keep the current password";
+        confirmationField.placeholder = creating ? "" : "Leave blank to keep the current password";
         dialog.showModal();
     }
 
-    form.addEventListener("submit", function (event) {
+    async function deactivateUser(item) {
+        if (mutationPending) return;
+        if (!confirm("Deactivate " + item.username + "? This does not delete the account.")) return;
+
+        mutationPending = true;
+        try {
+            await DanpotchAuth.request("api/users/deactivate.php", "POST", { id: item.id });
+            notify("Account deactivated.");
+            await refresh();
+        } catch (error) {
+            handleError(error);
+        } finally {
+            mutationPending = false;
+        }
+    }
+
+    form.addEventListener("submit", async function (event) {
         event.preventDefault();
-        if (!form.reportValidity()) return;
-        const record = Object.fromEntries(new FormData(form).entries());
-        if (moduleName === "users") {
-            const duplicate = records.some(function (item) {
-                return item.username.toLowerCase() === record.username.toLowerCase() && item.id !== record.id;
+        if (mutationPending) return;
+
+        const values = Object.fromEntries(new FormData(form).entries());
+        if (!values.fullName.trim() || !values.username.trim()) {
+            errorBox.textContent = "Full name and username are required.";
+            return;
+        }
+        if (!editingId && !values.password) {
+            errorBox.textContent = "An initial password is required.";
+            return;
+        }
+        if (values.password && values.password !== values.passwordConfirmation) {
+            errorBox.textContent = "Password confirmation does not match.";
+            return;
+        }
+        if (values.passwordConfirmation && !values.password) {
+            errorBox.textContent = "Enter a password or leave both password fields blank.";
+            return;
+        }
+
+        const wasCreating = !editingId;
+        mutationPending = true;
+        saveButton.disabled = true;
+        errorBox.textContent = "";
+        try {
+            await DanpotchAuth.request("api/users/save.php", "POST", {
+                id: editingId,
+                fullName: values.fullName,
+                username: values.username,
+                role: values.role,
+                status: values.status,
+                password: values.password,
+                passwordConfirmation: values.passwordConfirmation
             });
-            if (duplicate) {
-                errorBox.textContent = "Username already exists.";
-                return;
-            }
+            dialog.close();
+            editingId = "";
+            notify(wasCreating ? "Account created." : "Record saved successfully.");
+            await refresh();
+        } catch (error) {
+            handleError(error, dialog.open ? errorBox : null);
+        } finally {
+            mutationPending = false;
+            saveButton.disabled = false;
         }
-        if (record.id) {
-            const index = records.findIndex(function (item) { return item.id === record.id; });
-            if (index < 0) return;
-            records[index] = record;
-        } else {
-            record.id = moduleName.toUpperCase().slice(0, 3) + "-" + Date.now();
-            records.push(record);
-        }
-        save();
-        dialog.close();
-        render();
     });
-    document.getElementById("add-button").addEventListener("click", function () { openEditor(null); });
+
+    search.addEventListener("input", render);
+    addButton.addEventListener("click", function () { openEditor(null); });
     document.getElementById("close-dialog").addEventListener("click", function () { dialog.close(); });
     document.getElementById("cancel-dialog").addEventListener("click", function () { dialog.close(); });
-    search.addEventListener("input", render);
-    render();
+
+    (async function initialize() {
+        addButton.hidden = true;
+        try {
+            const session = await DanpotchAuth.session();
+            if (!session.authenticated) {
+                window.location.replace("login.html");
+                return;
+            }
+            if (session.user.mustChangePassword) {
+                window.location.replace("change-password.html");
+                return;
+            }
+
+            isOwner = session.user.role === "Owner";
+            document.querySelector(".user-role").textContent =
+                session.user.fullName + " · " + session.user.role;
+
+            if (!isOwner) {
+                addButton.hidden = true;
+                document.getElementById("empty-state").textContent = "Owner access is required.";
+                document.getElementById("empty-state").hidden = false;
+                notify("Owner access is required to manage user accounts.");
+                return;
+            }
+
+            addButton.hidden = false;
+            await refresh();
+        } catch (error) {
+            handleError(error);
+        }
+    })();
 });

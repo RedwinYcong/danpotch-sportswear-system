@@ -9,9 +9,8 @@
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/forms.css">
     <link rel="stylesheet" href="css/tables.css">
-    <script src="js/storage.js" defer></script>
+    <script src="js/auth-api.js" defer></script>
     <script src="js/main.js" defer></script>
-    <script src="js/crud-helper.js" defer></script>
     <script src="js/users.js" defer></script>
 </head>
 <body data-page="users">
@@ -31,19 +30,19 @@
                <a class="nav-link active" href="users.html" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h5M19.5 5.5v5"/></svg><span>User Management</span></a>
                 <a class="nav-link" href="settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Settings</span></a>
             </nav>
-            <div class="sidebar-foot">Internal Operations · Demo</div>
+            <div class="sidebar-foot">Internal Operations</div>
         </aside>
         <div class="workspace">
             <header class="topbar">
                 <button id="menu-toggle" class="menu-toggle" aria-label="Toggle menu">☰</button>
                 <div><p class="breadcrumb">Management / User Management</p><h1>User Management</h1></div>
-                <span class="user-role">Owner · Demo Mode</span>
+                <span class="user-role">Loading account…</span>
             </header>
             <main class="main-content">
                 <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
                 <div class="toolbar"><input id="search" type="search" placeholder="Search user management" aria-label="Search records"><button class="primary" id="add-button" type="button">Add Record</button></div>
                 <section class="panel"><div class="table-wrap"><table><thead><tr><th>Full Name</th><th>Username</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No records found.</p></section>
-                <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog">Close</button></div><input name="id" type="hidden"><div class="form-grid"><label>Full Name <input name="name" required maxlength="80"></label><label>Username <input name="username" required maxlength="40" pattern="[a-zA-Z0-9._-]+"></label><label>Role <select name="role"><option>Owner</option><option>Manager</option><option>Artist</option><option>Production Staff</option><option>Cashier</option></select></label><label>Status <select name="status"><option>Active</option><option>Inactive</option></select></label></div><p id="form-error" class="error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button class="primary" type="submit">Save Record</button></div></form></dialog>
+                <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog">Close</button></div><input name="id" type="hidden"><div class="form-grid"><label>Full Name <input name="fullName" required maxlength="80"></label><label>Username <input name="username" required maxlength="40" pattern="[a-zA-Z0-9._-]+"></label><label>Role <select name="role"><option>Owner</option><option>Employee</option></select></label><label>Status <select name="status"><option>Active</option><option>Inactive</option></select></label><label>Password <input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72"></label><label>Confirm Password <input name="passwordConfirmation" type="password" autocomplete="new-password" minlength="12" maxlength="72"></label></div><p id="form-error" class="error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button class="primary" type="submit">Save Record</button></div></form></dialog>
             </main>
         </div>
     </div>

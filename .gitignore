@@ -1,0 +1,4 @@
+/config/database.local.php
+/.env
+/storage/auth-throttle/
+.DS_Store

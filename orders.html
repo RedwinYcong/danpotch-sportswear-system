@@ -9,9 +9,8 @@
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/forms.css">
     <link rel="stylesheet" href="css/tables.css">
-    <script src="js/storage.js" defer></script>
+    <script src="js/auth-api.js" defer></script>
     <script src="js/main.js" defer></script>
-    <script src="js/crud-helper.js" defer></script>
     <script src="js/orders.js" defer></script>
 </head>
 <body data-page="orders">
@@ -31,13 +30,13 @@
                 <a class="nav-link" href="users.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h5M19.5 5.5v5"/></svg><span>User Management</span></a>
                 <a class="nav-link" href="settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Settings</span></a>
             </nav>
-            <div class="sidebar-foot">Internal Operations · Demo</div>
+            <div class="sidebar-foot">Internal Operations</div>
         </aside>
         <div class="workspace">
             <header class="topbar">
                 <button id="menu-toggle" class="menu-toggle" aria-label="Toggle menu">☰</button>
                 <div><p class="breadcrumb">Management / Orders</p><h1>Orders</h1></div>
-                <span class="user-role">Owner · Demo Mode</span>
+                <span class="user-role">Loading account…</span>
             </header>
             <main class="main-content">
                 <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
@@ -46,24 +45,25 @@
                     <select id="order-view">
                         <option value="active">Active Orders</option>
                         <option value="archived">Archived Orders</option>
-                        <option value="deleted">Recycle Bin (30 days)</option>
+                        <option value="deleted">Deleted Orders (Retained)</option>
                     </select>
-                    <p id="order-view-help">Archive completed orders or move unwanted orders to the 30-day Recycle Bin.</p>
+                    <p id="order-view-help">Archive completed orders or soft-delete unwanted orders. Deleted orders are retained until restored.</p>
                 </div>
-                <div class="toolbar"><input id="search" type="search" placeholder="Search records" aria-label="Search records"><select id="filter" aria-label="Filter records"><option value="">All records</option></select><button id="add-button" class="primary" type="button">Add Record</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Team</th><th>Quantity</th><th>Total</th><th>Balance</th><th>Due</th><th>Stage</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching records found.</p></section>
-            <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog" class="plain">Close</button></div><input type="hidden" name="id" id="field-id"><div class="form-grid">                        <label for="field-customerId">Customer<select id="field-customerId" name="customerId"></select></label>
-                        <label for="field-team">Team Name<input id="field-team" name="team" type="text" ></label>
-                        <label for="field-productId">Jersey Type<select id="field-productId" name="productId"></select></label>
-                        <label for="field-design">Design Description<input id="field-design" name="design" type="text" ></label>
-                        <label for="field-quantity">Quantity<input id="field-quantity" name="quantity" type="number" min="0" step="any"></label>
-                        <label for="field-sizes">Size Breakdown<input id="field-sizes" name="sizes" type="text" ></label>
-                        <label for="field-price">Price per Jersey (₱)<input id="field-price" name="price" type="number" min="0" step="any"></label>
-                        <label for="field-cost">Production Cost per Jersey (₱)<input id="field-cost" name="cost" type="number" min="0" step="any"></label>
-                        <label for="field-date">Order Date<input id="field-date" name="date" type="date" ></label>
-                        <label for="field-due">Due Date<input id="field-due" name="due" type="date" ></label>
-                        <label for="field-notes">Notes<input id="field-notes" name="notes" type="text" ></label>
+                <div class="toolbar"><input id="search" type="search" placeholder="Search records" aria-label="Search records"><select id="filter" aria-label="Filter records"><option value="">All records</option></select><button id="add-button" class="primary" type="button">Add Record</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Team</th><th>Quantity</th><th>Total</th><th>Balance</th><th>Due</th><th>Status</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching records found.</p></section>
+            <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog" class="plain">Close</button></div><input type="hidden" name="id" id="field-id"><div class="form-grid">                        <label for="field-customerId">Customer<select id="field-customerId" name="customerId" required></select></label>
+                        <label for="field-team">Team Name<input id="field-team" name="team" type="text" maxlength="160"></label>
+                        <label for="field-productId">Product & Configured Unit<select id="field-productId" name="productId" required></select></label>
+                        <label for="field-design">Design Description<input id="field-design" name="design" type="text"></label>
+                        <label for="field-quantity">Quantity (Configured Units)<input id="field-quantity" name="quantity" type="number" min="1" max="4294967295" step="1" value="1" required></label>
+                        <label for="field-sizes">Size Breakdown<input id="field-sizes" name="sizes" type="text" maxlength="255"></label>
+                        <label for="field-price">Selling Price per Unit (₱)<input id="field-price" type="number" step="0.01" readonly></label>
+                        <label for="field-cost">Production Cost per Unit (₱)<input id="field-cost" type="number" step="0.01" readonly></label>
+                        <label for="field-date">Order Date<input id="field-date" name="date" type="date" required></label>
+                        <label for="field-due">Due Date<input id="field-due" name="due" type="date" required></label>
+                        <label for="field-notes">Notes<input id="field-notes" name="notes" type="text"></label>
                         <p id="order-preview" class="form-preview" aria-live="polite"></p></div><p class="error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button type="submit" class="primary">Save Record</button></div></form></dialog>
             <dialog id="detail-dialog"><div class="dialog-heading"><h2>Record Details</h2><button id="close-detail" type="button">Close</button></div><div id="detail-content"></div></dialog>
+            <dialog id="status-dialog"><form id="status-form"><div class="dialog-heading"><h2>Update Order Status</h2><button type="button" id="close-status" class="plain">Close</button></div><input type="hidden" name="id" id="status-order-id"><label for="status-value">Order Status<select id="status-value" name="status" required></select></label><p class="error" id="status-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-status">Cancel</button><button type="submit" class="primary">Save Status</button></div></form></dialog>
             </main>
         </div>
     </div>
