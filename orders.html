@@ -5,11 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Orders | Jersey Management</title>
     <link rel="stylesheet" href="css/style.css">
-    <link rel="stylesheet" href="css/sidebar.css">
+    <link rel="stylesheet" href="css/sidebar.css?v=2">
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/forms.css">
     <link rel="stylesheet" href="css/tables.css">
     <script src="js/auth-api.js" defer></script>
+    <script src="js/auth-ui.js" defer></script>
     <script src="js/main.js" defer></script>
     <script src="js/orders.js" defer></script>
 </head>
@@ -30,6 +31,7 @@
                 <a class="nav-link" href="users.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h5M19.5 5.5v5"/></svg><span>User Management</span></a>
                 <a class="nav-link" href="settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Settings</span></a>
             </nav>
+            <button class="sidebar-signout" type="button"><svg class="sidebar-signout-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Sign Out</span></button>
             <div class="sidebar-foot">Internal Operations</div>
         </aside>
         <div class="workspace">
@@ -49,6 +51,11 @@
                     </select>
                     <p id="order-view-help">Archive completed orders or soft-delete unwanted orders. Deleted orders are retained until restored.</p>
                 </div>
+                <section id="price-adjustments-panel" class="panel" hidden>
+                    <h2>Price Adjustment History</h2>
+                    <div class="table-wrap"><table class="price-adjustment-table"><thead><tr><th>Request ID</th><th>Order ID</th><th>Requested By</th><th>Original Price</th><th>Proposed Price</th><th>Reason</th><th>Request Date</th><th>Status</th><th>Owner Review Notes</th><th>Actions</th></tr></thead><tbody id="price-adjustment-records"></tbody></table></div>
+                    <p id="price-adjustments-empty" class="empty">Loading pending requests…</p>
+                </section>
                 <div class="toolbar"><input id="search" type="search" placeholder="Search records" aria-label="Search records"><select id="filter" aria-label="Filter records"><option value="">All records</option></select><button id="add-button" class="primary" type="button">Add Record</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Team</th><th>Quantity</th><th>Total</th><th>Balance</th><th>Due</th><th>Status</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching records found.</p></section>
             <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog" class="plain">Close</button></div><input type="hidden" name="id" id="field-id"><div class="form-grid">                        <label for="field-customerId">Customer<select id="field-customerId" name="customerId" required></select></label>
                         <label for="field-team">Team Name<input id="field-team" name="team" type="text" maxlength="160"></label>
@@ -64,6 +71,35 @@
                         <p id="order-preview" class="form-preview" aria-live="polite"></p></div><p class="error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button type="submit" class="primary">Save Record</button></div></form></dialog>
             <dialog id="detail-dialog"><div class="dialog-heading"><h2>Record Details</h2><button id="close-detail" type="button">Close</button></div><div id="detail-content"></div></dialog>
             <dialog id="status-dialog"><form id="status-form"><div class="dialog-heading"><h2>Update Order Status</h2><button type="button" id="close-status" class="plain">Close</button></div><input type="hidden" name="id" id="status-order-id"><label for="status-value">Order Status<select id="status-value" name="status" required></select></label><p class="error" id="status-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-status">Cancel</button><button type="submit" class="primary">Save Status</button></div></form></dialog>
+            <dialog id="price-request-dialog">
+                <form id="price-request-form">
+                    <div class="dialog-heading"><h2>Request Price Adjustment</h2><button type="button" id="close-price-request" class="plain">Close</button></div>
+                    <p id="price-request-order"></p>
+                    <div class="form-grid">
+                        <label for="proposed-unit-price">Proposed Selling Price per Unit (₱)<input id="proposed-unit-price" name="proposedUnitPrice" type="number" min="0" step="0.01" placeholder="Leave blank to keep current price"></label>
+                        <label for="proposed-discount-type">Discount Type<select id="proposed-discount-type" name="proposedDiscountType"><option value="">Unchanged</option><option value="NONE">None</option><option value="PERCENTAGE">Percentage</option><option value="FIXED">Fixed</option></select></label>
+                        <label for="proposed-discount-value">Discount Value<input id="proposed-discount-value" name="proposedDiscountValue" type="number" min="0" step="0.01" disabled></label>
+                        <label for="price-request-reason" class="full">Reason<input id="price-request-reason" name="reason" type="text" maxlength="65535" required></label>
+                        <p id="price-request-preview" class="form-preview" aria-live="polite"></p>
+                    </div>
+                    <p class="error" id="price-request-error" role="alert"></p>
+                    <div class="dialog-actions"><button type="button" id="cancel-price-request">Cancel</button><button type="submit" class="primary">Submit Request</button></div>
+                </form>
+            </dialog>
+            <dialog id="price-review-dialog">
+                <form id="price-review-form">
+                    <div class="dialog-heading"><h2>Review Price Adjustment</h2><button type="button" id="close-price-review" class="plain">Close</button></div>
+                    <div id="price-review-content" class="form-preview"></div>
+                    <p><label for="price-review-notes">Review Notes (Optional)<br><input id="price-review-notes" name="reviewNotes" type="text" maxlength="65535"></label></p>
+                    <p class="error" id="price-review-error" role="alert"></p>
+                    <div class="dialog-actions"><button type="button" id="cancel-price-review">Cancel</button><button type="button" id="reject-price-request">Reject</button><button type="button" id="approve-price-request" class="primary">Approve</button></div>
+                </form>
+            </dialog>
+            <dialog id="price-details-dialog">
+                <div class="dialog-heading"><h2>Price Adjustment Details</h2><button type="button" id="close-price-details" class="plain">Close</button></div>
+                <div id="price-details-content" class="form-preview"></div>
+                <div class="dialog-actions"><button type="button" id="cancel-price-details">Close</button></div>
+            </dialog>
             </main>
         </div>
     </div>

@@ -31,6 +31,25 @@ td button {
     margin-right: 5px;
 }
 
+.price-adjustment-table {
+    font-size: 13px;
+}
+
+.price-adjustment-table th,
+.price-adjustment-table td {
+    padding: 6px 8px;
+    vertical-align: top;
+}
+
+.price-adjustment-table th:nth-child(6),
+.price-adjustment-table td:nth-child(6),
+.price-adjustment-table th:nth-child(9),
+.price-adjustment-table td:nth-child(9) {
+    white-space: normal;
+    max-width: 240px;
+    overflow-wrap: anywhere;
+}
+
 .table-wrap a {
     color: var(--blue);
 }

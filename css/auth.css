@@ -46,6 +46,73 @@
     font-weight: 400;
 }
 
+.auth-form .password-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.auth-form .password-field input {
+    width: 100%;
+    padding-right: 70px;
+}
+
+.auth-form .password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
+    border: 0;
+    border-radius: 4px;
+    box-shadow: none;
+    appearance: none;
+    color: var(--blue);
+    cursor: pointer;
+    font: inherit;
+    padding: 4px 6px;
+}
+
+.auth-form .password-toggle:hover {
+    background: #f0f4f7;
+}
+
+.auth-form .password-toggle:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+}
+
+.auth-form .password-toggle-icon {
+    width: 18px;
+    height: 18px;
+    max-width: 18px;
+    max-height: 18px;
+    flex: 0 0 18px;
+}
+
+.auth-form .password-toggle .icon-eye-off {
+    display: inline;
+    color: #8a94a0;
+}
+
+.auth-form .password-toggle .icon-eye {
+    display: none;
+    color: var(--navy);
+}
+
+.auth-form .password-toggle[aria-pressed="true"] .icon-eye {
+    display: inline;
+}
+
+.auth-form .password-toggle[aria-pressed="true"] .icon-eye-off {
+    display: none;
+}
+
 .auth-error {
     color: var(--red);
     margin: 0;

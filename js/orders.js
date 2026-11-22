@@ -22,14 +22,34 @@ document.addEventListener("DOMContentLoaded", function () {
     const saveButton = form.querySelector("button[type=submit]");
     const statusSaveButton = statusForm.querySelector("button[type=submit]");
     const emptyState = document.getElementById("empty-state");
+    const priceAdjustmentsPanel = document.getElementById("price-adjustments-panel");
+    const priceAdjustmentEmpty = document.getElementById("price-adjustments-empty");
+    const priceRequestDialog = document.getElementById("price-request-dialog");
+    const priceRequestForm = document.getElementById("price-request-form");
+    const priceRequestError = document.getElementById("price-request-error");
+    const priceRequestSubmit = priceRequestForm.querySelector("button[type=submit]");
+    const priceReviewDialog = document.getElementById("price-review-dialog");
+    const priceReviewForm = document.getElementById("price-review-form");
+    const priceReviewError = document.getElementById("price-review-error");
+    const approvePriceRequestButton = document.getElementById("approve-price-request");
+    const rejectPriceRequestButton = document.getElementById("reject-price-request");
+    const proposedDiscountType = document.getElementById("proposed-discount-type");
+    const proposedDiscountValue = document.getElementById("proposed-discount-value");
+    const priceDetailsDialog = document.getElementById("price-details-dialog");
+    const priceDetailsContent = document.getElementById("price-details-content");
     const sortSelect = document.createElement("select");
     let orders = [];
     let customers = [];
     let products = [];
+    let priceAdjustmentRequests = [];
+    let priceAdjustmentRequestsLoaded = false;
     let isOwner = false;
+    let isEmployee = false;
     let mutationPending = false;
     let refreshGeneration = 0;
     let editingOrder = null;
+    let priceRequestOrder = null;
+    let reviewingPriceRequest = null;
 
     sortSelect.id = "order-sort";
     sortSelect.setAttribute("aria-label", "Sort orders");
@@ -175,7 +195,14 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
                 dueCell.appendChild(deadline);
             }
-            cell(row, item.status);
+            const workflowStatusCell = cell(row, item.status);
+            const pendingAdjustment = pendingPriceRequest(item.id);
+            if (pendingAdjustment) {
+                workflowStatusCell.appendChild(document.createElement("br"));
+                const adjustmentStatus = document.createElement("small");
+                adjustmentStatus.textContent = "Price adjustment pending";
+                workflowStatusCell.appendChild(adjustmentStatus);
+            }
 
             if (viewSelect.value === "deleted") {
                 const retained = document.createElement("small");
@@ -198,6 +225,16 @@ document.addEventListener("DOMContentLoaded", function () {
                 actionButton(actions, "Archive", function () {
                     changeLifecycle(item, "archive");
                 });
+                if (isEmployee) {
+                    if (pendingAdjustment) {
+                        actionButton(actions, "Adjustment Pending", function () {});
+                        actions.lastElementChild.disabled = true;
+                    } else {
+                        actionButton(actions, "Request Price Adjustment", function () {
+                            openPriceRequest(item);
+                        });
+                    }
+                }
                 if (isOwner) {
                     actionButton(actions, "Delete", function () {
                         changeLifecycle(item, "delete");
@@ -243,6 +280,57 @@ document.addEventListener("DOMContentLoaded", function () {
         if (generation !== refreshGeneration || requestedView !== viewSelect.value) return;
         orders = data.orders;
         render();
+    }
+
+    function pendingPriceRequest(orderId) {
+        return priceAdjustmentRequests.find(function (request) {
+            return request.orderId === orderId && request.status === "Pending";
+        }) || null;
+    }
+
+    async function refreshPriceAdjustmentRequests() {
+        const data = await DanpotchAuth.request("api/orders/price-adjustments/index.php", "GET");
+        priceAdjustmentRequests = data.requests;
+        priceAdjustmentRequestsLoaded = true;
+        renderPriceAdjustmentRequests();
+        render();
+    }
+
+    function renderPriceAdjustmentRequests() {
+        const tbody = document.getElementById("price-adjustment-records");
+        priceAdjustmentsPanel.hidden = !(isOwner || isEmployee);
+        tbody.replaceChildren();
+        priceAdjustmentRequests.forEach(function (request) {
+            const row = document.createElement("tr");
+            cell(row, request.id);
+            cell(row, request.orderId);
+            cell(row, request.requesterName);
+            cell(row, money(request.originalUnitPrice));
+            cell(row, money(request.proposedUnitPrice));
+            const reasonCell = cell(row, request.reason);
+            reasonCell.title = request.reason;
+            cell(row, request.createdAt);
+            cell(row, request.status);
+            const notesCell = cell(row, request.reviewNotes || "—");
+            if (request.reviewNotes) {
+                notesCell.title = request.reviewNotes;
+            }
+            const actions = document.createElement("td");
+            actionButton(actions, "View Details", function () {
+                openPriceDetails(request);
+            });
+            if (isOwner && request.status === "Pending") {
+                actionButton(actions, "Review", function () {
+                    openPriceReview(request);
+                });
+            }
+            row.appendChild(actions);
+            tbody.appendChild(row);
+        });
+        priceAdjustmentEmpty.hidden = priceAdjustmentRequests.length > 0;
+        priceAdjustmentEmpty.textContent = priceAdjustmentRequestsLoaded
+            ? "No price adjustment requests found."
+            : "Loading price adjustment requests…";
     }
 
     async function loadOptions() {
@@ -378,6 +466,357 @@ document.addEventListener("DOMContentLoaded", function () {
             " | Total sales: " + money(total) +
             " | Production cost: " + money(production) +
             " | Estimated profit: " + money(subtractMoney(total, production));
+    }
+
+    function validAdjustmentMoney(value) {
+        return /^\d{1,11}(?:\.\d{1,2})?$/.test(value);
+    }
+
+    function priceRequestCalculation(record) {
+        const proposedPriceInput = document.getElementById("proposed-unit-price").value.trim();
+        const discountTypeInput = proposedDiscountType.value;
+        const unitPrice = proposedPriceInput === "" ? record.unitSellingPrice : proposedPriceInput;
+        const discountType = discountTypeInput === "" ? record.discountType : discountTypeInput;
+        const discountValue = discountTypeInput === ""
+            ? record.discountValue
+            : proposedDiscountValue.value.trim();
+        if (!validAdjustmentMoney(unitPrice)) {
+            throw new Error("Enter a nonnegative proposed price with no more than two decimal places.");
+        }
+        if (!validAdjustmentMoney(discountValue)) {
+            throw new Error("Enter a nonnegative discount value with no more than two decimal places.");
+        }
+        const gross = multiplyMoney(unitPrice, record.quantity);
+        if (discountType === "PERCENTAGE" && compareMoney(discountValue, "100.00") > 0) {
+            throw new Error("Percentage discount cannot exceed 100.");
+        }
+        if (discountType === "FIXED" && compareMoney(discountValue, gross) > 0) {
+            throw new Error("Fixed discount cannot exceed the proposed gross amount.");
+        }
+        const discount = discountFromGross(gross, discountType, discountValue);
+        const total = subtractMoney(gross, discount);
+        if (compareMoney(total, "0.00") < 0) {
+            throw new Error("The proposed total cannot be negative.");
+        }
+        const profit = subtractMoney(total, record.estimatedProductionCost);
+        const changed = compareMoney(gross, record.grossAmount) !== 0 ||
+            compareMoney(discount, record.discountAmount) !== 0 ||
+            compareMoney(total, record.totalAmount) !== 0 ||
+            compareMoney(profit, record.estimatedProfit) !== 0;
+        if (!changed) {
+            throw new Error("The proposal must produce an actual financial change.");
+        }
+        return {
+            unitPrice: unitPrice,
+            discountType: discountType,
+            discountValue: discountValue,
+            gross: gross,
+            discount: discount,
+            total: total,
+            profit: profit
+        };
+    }
+
+    function discountSummary(type, value, amount) {
+        if (type === "PERCENTAGE") return value + "% (" + money(amount) + ")";
+        if (type === "FIXED") return "Fixed " + money(amount);
+        return "None (" + money(amount) + ")";
+    }
+
+    function updatePriceRequestPreview() {
+        const preview = document.getElementById("price-request-preview");
+        if (!priceRequestOrder) return;
+        try {
+            const proposed = priceRequestCalculation(priceRequestOrder);
+            preview.replaceChildren();
+            const current = document.createElement("span");
+            current.textContent = "Current — Unit price: " + money(priceRequestOrder.unitSellingPrice) +
+                " | Gross: " + money(priceRequestOrder.grossAmount) +
+                " | Discount: " + discountSummary(priceRequestOrder.discountType,
+                    priceRequestOrder.discountValue, priceRequestOrder.discountAmount) +
+                " | Total: " + money(priceRequestOrder.totalAmount) +
+                " | Production cost: " + money(priceRequestOrder.estimatedProductionCost) +
+                " | Estimated profit: " + money(priceRequestOrder.estimatedProfit);
+            const next = document.createElement("span");
+            next.textContent = "Proposed — Unit price: " + money(proposed.unitPrice) +
+                " | Gross: " + money(proposed.gross) +
+                " | Discount: " + discountSummary(proposed.discountType,
+                    proposed.discountValue, proposed.discount) +
+                " | Total: " + money(proposed.total) +
+                " | Production cost: " + money(priceRequestOrder.estimatedProductionCost) +
+                " | Estimated profit: " + money(proposed.profit);
+            preview.appendChild(current);
+            preview.appendChild(document.createElement("br"));
+            preview.appendChild(next);
+        } catch (error) {
+            preview.textContent = error.message;
+        }
+    }
+
+    function updatePriceRequestDiscountInput() {
+        const type = proposedDiscountType.value;
+        const enabled = type === "PERCENTAGE" || type === "FIXED";
+        proposedDiscountValue.disabled = !enabled;
+        if (type === "PERCENTAGE") {
+            proposedDiscountValue.max = "100";
+            proposedDiscountValue.placeholder = "0 to 100";
+        } else {
+            proposedDiscountValue.removeAttribute("max");
+            proposedDiscountValue.placeholder = "0.00";
+        }
+        if (type === "NONE") proposedDiscountValue.value = "0.00";
+        if (type === "") proposedDiscountValue.value = "";
+        updatePriceRequestPreview();
+    }
+
+    function openPriceRequest(item) {
+        if (mutationPending || !isEmployee || viewSelect.value !== "active" || pendingPriceRequest(item.id)) return;
+        priceRequestOrder = item;
+        priceRequestForm.reset();
+        priceRequestError.textContent = "";
+        document.getElementById("price-request-order").textContent = item.id + " — " + item.customerName;
+        updatePriceRequestDiscountInput();
+        priceRequestDialog.showModal();
+    }
+
+    function openPriceReview(request) {
+        if (mutationPending || !isOwner || request.status !== "Pending") return;
+        reviewingPriceRequest = request;
+        priceReviewForm.reset();
+        priceReviewError.textContent = "";
+        const content = document.getElementById("price-review-content");
+        content.replaceChildren();
+
+        const requestInfo = document.createElement("div");
+        requestInfo.className = "price-review-request";
+        [
+            ["Request ID: ", request.id],
+            ["Order ID: ", request.orderId],
+            ["Requested By: ", request.requesterName],
+            ["Request Date: ", request.createdAt],
+            ["Reason: ", request.reason]
+        ].forEach(function (item) {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = item[0] + item[1];
+            requestInfo.appendChild(paragraph);
+        });
+        content.appendChild(requestInfo);
+
+        function addComparisonRow(column, label, value) {
+            const row = document.createElement("div");
+            row.className = "price-review-row";
+            const labelElement = document.createElement("span");
+            labelElement.textContent = label;
+            const valueElement = document.createElement("span");
+            valueElement.textContent = value;
+            row.append(labelElement, valueElement);
+            column.appendChild(row);
+        }
+
+        const comparison = document.createElement("div");
+        comparison.className = "price-review-comparison";
+
+        const currentColumn = document.createElement("div");
+        currentColumn.className = "price-review-column";
+        const currentHeading = document.createElement("h3");
+        currentHeading.textContent = "Current";
+        currentColumn.appendChild(currentHeading);
+        addComparisonRow(currentColumn, "Unit selling price", money(request.currentUnitPrice));
+        addComparisonRow(currentColumn, "Gross sales", money(request.currentGrossAmount));
+        addComparisonRow(currentColumn, "Discount", discountSummary(request.currentDiscountType,
+            request.currentDiscountValue, request.currentDiscountAmount));
+        addComparisonRow(currentColumn, "Total sales", money(request.currentTotalAmount));
+        addComparisonRow(currentColumn, "Production cost", money(request.currentEstimatedProductionCost));
+        addComparisonRow(currentColumn, "Estimated profit", money(request.currentEstimatedProfit));
+
+        const proposedColumn = document.createElement("div");
+        proposedColumn.className = "price-review-column";
+        const proposedHeading = document.createElement("h3");
+        proposedHeading.textContent = "Proposed";
+        proposedColumn.appendChild(proposedHeading);
+        addComparisonRow(proposedColumn, "Unit selling price", money(request.proposedUnitPrice));
+        addComparisonRow(proposedColumn, "Gross sales", money(request.proposedGrossAmount));
+        addComparisonRow(proposedColumn, "Discount", discountSummary(request.proposedDiscountType,
+            request.proposedDiscountValue, request.proposedDiscountAmount));
+        addComparisonRow(proposedColumn, "Total sales", money(request.proposedTotalAmount));
+        addComparisonRow(proposedColumn, "Production cost", money(request.proposedEstimatedProductionCost));
+        addComparisonRow(proposedColumn, "Estimated profit", money(request.proposedEstimatedProfit));
+
+        comparison.append(currentColumn, proposedColumn);
+        content.appendChild(comparison);
+
+        const difference = document.createElement("p");
+        difference.className = "price-review-difference";
+        const differenceLabel = document.createElement("span");
+        differenceLabel.textContent = "Estimated Profit Difference (Proposed − Current): ";
+        const differenceValue = document.createElement("strong");
+        differenceValue.textContent = money(subtractMoney(
+            request.proposedEstimatedProfit,
+            request.currentEstimatedProfit
+        ));
+        difference.append(differenceLabel, differenceValue);
+        content.appendChild(difference);
+
+        priceReviewDialog.showModal();
+    }
+
+    function openPriceDetails(request) {
+        if (!request) return;
+        const content = priceDetailsContent;
+        content.replaceChildren();
+
+        const originalEstimatedProfit = subtractMoney(
+            request.originalTotalAmount,
+            request.originalEstimatedProductionCost
+        );
+
+        const requestInfo = document.createElement("div");
+        requestInfo.className = "price-review-request";
+        [
+            ["Request ID: ", request.id],
+            ["Order ID: ", request.orderId],
+            ["Requested By: ", request.requesterName],
+            ["Request Date: ", request.createdAt],
+            ["Status: ", request.status],
+            ["Reason: ", request.reason]
+        ].forEach(function (item) {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = item[0] + item[1];
+            requestInfo.appendChild(paragraph);
+        });
+        content.appendChild(requestInfo);
+
+        function addComparisonRow(column, label, value) {
+            const row = document.createElement("div");
+            row.className = "price-review-row";
+            const labelElement = document.createElement("span");
+            labelElement.textContent = label;
+            const valueElement = document.createElement("span");
+            valueElement.textContent = value;
+            row.append(labelElement, valueElement);
+            column.appendChild(row);
+        }
+
+        const comparison = document.createElement("div");
+        comparison.className = "price-review-comparison";
+
+        const originalColumn = document.createElement("div");
+        originalColumn.className = "price-review-column";
+        const originalHeading = document.createElement("h3");
+        originalHeading.textContent = "Original";
+        originalColumn.appendChild(originalHeading);
+        addComparisonRow(originalColumn, "Unit selling price", money(request.originalUnitPrice));
+        addComparisonRow(originalColumn, "Gross sales", money(request.originalGrossAmount));
+        addComparisonRow(originalColumn, "Discount", discountSummary(request.originalDiscountType,
+            request.originalDiscountValue, request.originalDiscountAmount));
+        addComparisonRow(originalColumn, "Total sales", money(request.originalTotalAmount));
+        addComparisonRow(originalColumn, "Production cost", money(request.originalEstimatedProductionCost));
+        addComparisonRow(originalColumn, "Estimated profit", money(originalEstimatedProfit));
+
+        const proposedColumn = document.createElement("div");
+        proposedColumn.className = "price-review-column";
+        const proposedHeading = document.createElement("h3");
+        proposedHeading.textContent = "Proposed";
+        proposedColumn.appendChild(proposedHeading);
+        addComparisonRow(proposedColumn, "Unit selling price", money(request.proposedUnitPrice));
+        addComparisonRow(proposedColumn, "Gross sales", money(request.proposedGrossAmount));
+        addComparisonRow(proposedColumn, "Discount", discountSummary(request.proposedDiscountType,
+            request.proposedDiscountValue, request.proposedDiscountAmount));
+        addComparisonRow(proposedColumn, "Total sales", money(request.proposedTotalAmount));
+        addComparisonRow(proposedColumn, "Production cost", money(request.proposedEstimatedProductionCost));
+        addComparisonRow(proposedColumn, "Estimated profit", money(request.proposedEstimatedProfit));
+
+        comparison.append(originalColumn, proposedColumn);
+        content.appendChild(comparison);
+
+        const difference = document.createElement("p");
+        difference.className = "price-review-difference";
+        const differenceLabel = document.createElement("span");
+        differenceLabel.textContent = "Estimated Profit Difference (Proposed − Original): ";
+        const differenceValue = document.createElement("strong");
+        differenceValue.textContent = money(subtractMoney(request.proposedEstimatedProfit, originalEstimatedProfit));
+        difference.append(differenceLabel, differenceValue);
+        content.appendChild(difference);
+
+        const reviewInfo = document.createElement("div");
+        reviewInfo.className = "price-review-request";
+        const notes = document.createElement("p");
+        const notesLabel = document.createElement("strong");
+        notesLabel.textContent = "Owner Review Notes: ";
+        notes.appendChild(notesLabel);
+        notes.appendChild(document.createTextNode(request.reviewNotes || "—"));
+        reviewInfo.appendChild(notes);
+        const reviewer = document.createElement("p");
+        reviewer.textContent = "Reviewer: " + (request.reviewerName || "—")
+            + " | Review Date: " + (request.reviewedAt || "—");
+        reviewInfo.appendChild(reviewer);
+        content.appendChild(reviewInfo);
+
+        priceDetailsDialog.showModal();
+    }
+
+    async function submitPriceRequest(event) {
+        event.preventDefault();
+        if (mutationPending || !priceRequestOrder) return;
+        const reason = document.getElementById("price-request-reason").value.trim();
+        if (reason === "") {
+            priceRequestError.textContent = "A reason for the price adjustment is required.";
+            return;
+        }
+        let proposed;
+        try {
+            proposed = priceRequestCalculation(priceRequestOrder);
+        } catch (error) {
+            priceRequestError.textContent = error.message;
+            return;
+        }
+
+        mutationPending = true;
+        priceRequestSubmit.disabled = true;
+        priceRequestError.textContent = "";
+        try {
+            const priceInput = document.getElementById("proposed-unit-price").value.trim();
+            const discountInput = proposedDiscountType.value;
+            await DanpotchAuth.request("api/orders/price-adjustments/request.php", "POST", {
+                orderId: priceRequestOrder.id,
+                proposedUnitPrice: priceInput === "" ? null : priceInput,
+                proposedDiscountType: discountInput === "" ? null : discountInput,
+                proposedDiscountValue: discountInput === "" ? null : proposed.discountValue,
+                reason: reason
+            });
+            priceRequestDialog.close();
+            notify("Price adjustment request submitted.");
+            await Promise.all([refresh(), refreshPriceAdjustmentRequests()]);
+        } catch (error) {
+            handleError(error, priceRequestDialog.open ? priceRequestError : null);
+        } finally {
+            mutationPending = false;
+            priceRequestSubmit.disabled = false;
+        }
+    }
+
+    async function reviewPriceRequest(action) {
+        if (mutationPending || !reviewingPriceRequest) return;
+        mutationPending = true;
+        approvePriceRequestButton.disabled = true;
+        rejectPriceRequestButton.disabled = true;
+        priceReviewError.textContent = "";
+        try {
+            await DanpotchAuth.request("api/orders/price-adjustments/review.php", "POST", {
+                id: reviewingPriceRequest.id,
+                action: action,
+                reviewNotes: document.getElementById("price-review-notes").value
+            });
+            priceReviewDialog.close();
+            notify("Price adjustment request " + (action === "approve" ? "approved." : "rejected."));
+            await Promise.all([refresh(), refreshPriceAdjustmentRequests()]);
+        } catch (error) {
+            handleError(error, priceReviewDialog.open ? priceReviewError : null);
+        } finally {
+            mutationPending = false;
+            approvePriceRequestButton.disabled = false;
+            rejectPriceRequestButton.disabled = false;
+        }
     }
 
     function openEditor(item) {
@@ -567,6 +1006,42 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("cancel-status").addEventListener("click", function () {
         statusDialog.close();
     });
+    priceRequestForm.addEventListener("submit", submitPriceRequest);
+    priceRequestForm.addEventListener("input", updatePriceRequestPreview);
+    proposedDiscountType.addEventListener("change", updatePriceRequestDiscountInput);
+    document.getElementById("close-price-request").addEventListener("click", function () {
+        priceRequestDialog.close();
+    });
+    document.getElementById("cancel-price-request").addEventListener("click", function () {
+        priceRequestDialog.close();
+    });
+    priceRequestDialog.addEventListener("close", function () {
+        priceRequestOrder = null;
+    });
+    priceReviewForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+    });
+    approvePriceRequestButton.addEventListener("click", function () {
+        reviewPriceRequest("approve");
+    });
+    rejectPriceRequestButton.addEventListener("click", function () {
+        reviewPriceRequest("reject");
+    });
+    document.getElementById("close-price-review").addEventListener("click", function () {
+        priceReviewDialog.close();
+    });
+    document.getElementById("cancel-price-review").addEventListener("click", function () {
+        priceReviewDialog.close();
+    });
+    priceReviewDialog.addEventListener("close", function () {
+        reviewingPriceRequest = null;
+    });
+    document.getElementById("close-price-details").addEventListener("click", function () {
+        priceDetailsDialog.close();
+    });
+    document.getElementById("cancel-price-details").addEventListener("click", function () {
+        priceDetailsDialog.close();
+    });
 
     (async function initialize() {
         try {
@@ -581,9 +1056,11 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             isOwner = session.user.role === "Owner";
+            isEmployee = session.user.role === "Employee";
+            renderPriceAdjustmentRequests();
             document.querySelector(".user-role").textContent =
                 session.user.username + " · " + session.user.role;
-            await Promise.all([loadOptions(), refresh()]);
+            await Promise.all([loadOptions(), refresh(), refreshPriceAdjustmentRequests()]);
         } catch (error) {
             handleError(error);
         }

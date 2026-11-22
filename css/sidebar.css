@@ -46,6 +46,55 @@
     color: #b6c5d4;
 }
 
+.sidebar .sidebar-signout {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: calc(100% - 20px);
+    min-height: 42px;
+    margin: 0 10px 3px;
+    padding: 10px 13px;
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
+    border: 0;
+    border-radius: 4px;
+    box-shadow: none;
+    appearance: none;
+    color: #d98c8c;
+    cursor: pointer;
+    font: inherit;
+    line-height: 1.5;
+    text-align: left;
+}
+
+.sidebar .sidebar-signout:hover {
+    background: rgba(217, 140, 140, 0.12);
+    background-color: rgba(217, 140, 140, 0.12);
+    color: #e6a3a3;
+}
+
+.sidebar .sidebar-signout:focus-visible {
+    outline: 2px solid #e6a3a3;
+    outline-offset: 2px;
+    background: rgba(217, 140, 140, 0.12);
+    background-color: rgba(217, 140, 140, 0.12);
+    color: #e6a3a3;
+}
+
+.sidebar .sidebar-signout:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.sidebar .sidebar-signout-icon {
+    width: 19px;
+    height: 19px;
+    max-width: 19px;
+    max-height: 19px;
+    flex: 0 0 19px;
+}
+
 .menu-toggle {
     display: none;
 }

@@ -47,6 +47,54 @@ input, select {
     margin: 0;
 }
 
+.price-review-request {
+    margin-bottom: 14px;
+}
+
+.price-review-request p {
+    margin: 4px 0;
+}
+
+.price-review-comparison {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.price-review-column {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px;
+}
+
+.price-review-column h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+}
+
+.price-review-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 0;
+    border-bottom: 1px solid #e3e8ec;
+}
+
+.price-review-row:last-child {
+    border-bottom: 0;
+}
+
+.price-review-row span:first-child {
+    font-weight: 600;
+}
+
+.price-review-difference {
+    margin: 0;
+    font-weight: 600;
+}
+
 dialog {
     width: min(740px, calc(100% - 28px));
     max-height: 90vh;
@@ -85,6 +133,9 @@ dialog::backdrop {
 
 @media (max-width: 560px) {
     .form-grid {
+        grid-template-columns: 1fr;
+    }
+    .price-review-comparison {
         grid-template-columns: 1fr;
     }
 }

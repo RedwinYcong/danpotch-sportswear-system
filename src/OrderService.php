@@ -39,6 +39,22 @@ final class OrderService
         'notes',
     ];
 
+    private const ALLOWED_PRICE_REQUEST_INPUTS = [
+        '_csrf',
+        'orderId',
+        'proposedUnitPrice',
+        'proposedDiscountType',
+        'proposedDiscountValue',
+        'reason',
+    ];
+
+    private const ALLOWED_PRICE_REVIEW_INPUTS = [
+        '_csrf',
+        'id',
+        'action',
+        'reviewNotes',
+    ];
+
     /** @return array<int, array<string, mixed>> */
     public static function all(mixed $view = 'active'): array
     {
@@ -238,6 +254,328 @@ final class OrderService
     }
 
     /**
+     * @param array<string, mixed> $user
+     * @return array<int, array<string, mixed>>
+     */
+    public static function priceAdjustmentRequests(array $user): array
+    {
+        $role = $user['role'] ?? null;
+        $userId = $user['id'] ?? null;
+
+        if ($role === 'Owner') {
+            $statement = Database::connection()->query(
+                self::priceAdjustmentSelect()
+                . "ORDER BY CASE WHEN r.status = 'Pending' THEN 0 ELSE 1 END, "
+                . "r.created_at DESC, r.id DESC"
+            );
+        } elseif ($role === 'Employee' && is_string($userId) && $userId !== '') {
+            $statement = Database::connection()->prepare(
+                self::priceAdjustmentSelect()
+                . "WHERE r.requested_by = :requested_by "
+                . "ORDER BY CASE WHEN r.status = 'Pending' THEN 0 ELSE 1 END, "
+                . "r.created_at DESC, r.id DESC"
+            );
+            $statement->execute(['requested_by' => $userId]);
+        } else {
+            self::permissionDenied();
+        }
+
+        return array_map(
+            static fn (array $record): array => self::hydratePriceAdjustment($record),
+            $statement->fetchAll()
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $user
+     * @return array<string, mixed>
+     */
+    public static function requestPriceAdjustment(array $input, array $user): array
+    {
+        self::rejectUnknownAdjustmentInputs($input, self::ALLOWED_PRICE_REQUEST_INPUTS);
+        $orderId = self::validateId($input['orderId'] ?? null);
+        $proposedUnitPrice = array_key_exists('proposedUnitPrice', $input)
+            && $input['proposedUnitPrice'] !== null
+                ? self::normalizeAdjustmentMoney($input['proposedUnitPrice'], 'Proposed selling price')
+                : null;
+
+        $discountType = $input['proposedDiscountType'] ?? null;
+        $discountValue = $input['proposedDiscountValue'] ?? null;
+        if ($discountType === null && $discountValue === null) {
+            $proposedDiscountType = null;
+            $proposedDiscountValue = null;
+        } else {
+            if (!is_string($discountType) || !in_array($discountType, ['NONE', 'PERCENTAGE', 'FIXED'], true)) {
+                self::invalidInput('Select None, Percentage, or Fixed for the proposed discount.');
+            }
+            if ($discountValue === null) {
+                self::invalidInput('Enter a value for the proposed discount.');
+            }
+            $proposedDiscountType = $discountType;
+            $proposedDiscountValue = self::normalizeAdjustmentMoney(
+                $discountValue,
+                'Proposed discount value'
+            );
+            if ($discountType === 'NONE') {
+                if (self::compareMoney($proposedDiscountValue, '0.00') !== 0) {
+                    self::invalidInput('A discount type of None requires a zero discount value.');
+                }
+            } elseif ($discountType === 'PERCENTAGE'
+                && self::compareMoney($proposedDiscountValue, '100.00') > 0
+            ) {
+                self::invalidInput('Percentage discount cannot exceed 100.');
+            }
+        }
+
+        if ($proposedUnitPrice === null && $proposedDiscountType === null) {
+            self::invalidInput('Propose a selling-price or discount change.');
+        }
+        $reason = self::optionalLongText($input['reason'] ?? null, 'Reason');
+        if ($reason === null) {
+            self::invalidInput('A reason for the price adjustment is required.');
+        }
+
+        $request = Database::transaction(
+            static function (PDO $pdo) use (
+                $orderId,
+                $proposedUnitPrice,
+                $proposedDiscountType,
+                $proposedDiscountValue,
+                $reason,
+                $user
+            ): array {
+                $order = self::rawOrder($pdo, $orderId, true);
+                if ($order === null) {
+                    self::notFound();
+                }
+                if ($order['lifecycle'] !== 'active') {
+                    self::conflict('ORDER_NOT_ACTIVE', 'Price adjustments require an active order.');
+                }
+                self::requireActiveAdjustmentUser($pdo, (string) $user['id'], 'Employee');
+
+                $statement = $pdo->prepare(
+                    "SELECT id FROM order_price_adjustment_requests "
+                    . "WHERE order_id = :order_id AND status = 'Pending' LIMIT 1"
+                );
+                $statement->execute(['order_id' => $orderId]);
+                if ($statement->fetchColumn() !== false) {
+                    self::conflict(
+                        'PRICE_REQUEST_PENDING',
+                        'This order already has a pending price adjustment request.'
+                    );
+                }
+
+                $effectiveUnitPrice = $proposedUnitPrice ?? (string) $order['unit_selling_price'];
+                $effectiveDiscountType = $proposedDiscountType ?? (string) $order['discount_type'];
+                $effectiveDiscountValue = $proposedDiscountValue ?? (string) $order['discount_value'];
+                $financials = self::calculateFinancials(
+                    $pdo,
+                    (int) $order['quantity'],
+                    $effectiveUnitPrice,
+                    $effectiveDiscountType,
+                    $effectiveDiscountValue,
+                    self::orderSnapshots($order)
+                );
+                if (!self::priceAdjustmentFinancialsChanged($order, $financials)) {
+                    self::invalidInput('The proposal must produce an actual financial change.');
+                }
+
+                $id = self::nextPriceAdjustmentId($pdo);
+                $statement = $pdo->prepare(
+                    'INSERT INTO order_price_adjustment_requests '
+                    . '(id, order_id, requested_by, original_unit_price, original_quantity, '
+                    . 'original_gross_amount, original_estimated_production_cost, proposed_unit_price, '
+                    . 'original_discount_type, original_discount_value, original_discount_amount, '
+                    . 'original_total_amount, proposed_discount_type, proposed_discount_value, '
+                    . 'proposed_discount_amount, proposed_total_amount, reason, status) '
+                    . 'VALUES (:id, :order_id, :requested_by, :original_unit_price, :original_quantity, '
+                    . ':original_gross_amount, :original_estimated_production_cost, :proposed_unit_price, '
+                    . ':original_discount_type, :original_discount_value, :original_discount_amount, '
+                    . ':original_total_amount, :proposed_discount_type, :proposed_discount_value, '
+                    . ':proposed_discount_amount, :proposed_total_amount, :reason, :status)'
+                );
+                $statement->execute([
+                    'id' => $id,
+                    'order_id' => $orderId,
+                    'requested_by' => $user['id'],
+                    'original_unit_price' => (string) $order['unit_selling_price'],
+                    'original_quantity' => (int) $order['quantity'],
+                    'original_gross_amount' => (string) $order['gross_amount'],
+                    'original_estimated_production_cost' => (string) $order['estimated_production_cost'],
+                    'proposed_unit_price' => $proposedUnitPrice,
+                    'original_discount_type' => (string) $order['discount_type'],
+                    'original_discount_value' => (string) $order['discount_value'],
+                    'original_discount_amount' => (string) $order['discount_amount'],
+                    'original_total_amount' => (string) $order['total_amount'],
+                    'proposed_discount_type' => $proposedDiscountType,
+                    'proposed_discount_value' => $proposedDiscountValue,
+                    'proposed_discount_amount' => $financials['discount_amount'],
+                    'proposed_total_amount' => $financials['total_amount'],
+                    'reason' => $reason,
+                    'status' => 'Pending',
+                ]);
+
+                $newRequest = self::rawPriceAdjustment($pdo, $id, false);
+                self::audit(
+                    $pdo,
+                    $user,
+                    'order.price_adjustment.request',
+                    $id,
+                    null,
+                    $newRequest,
+                    'price_adjustment_request'
+                );
+
+                return self::findPriceAdjustmentRecord($pdo, $id);
+            }
+        );
+
+        return self::hydratePriceAdjustment($request);
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $user
+     * @return array{request: array<string, mixed>, order: array<string, mixed>}
+     */
+    public static function reviewPriceAdjustment(array $input, array $user): array
+    {
+        self::rejectUnknownAdjustmentInputs($input, self::ALLOWED_PRICE_REVIEW_INPUTS);
+        $id = self::validateId($input['id'] ?? null);
+        $action = $input['action'] ?? null;
+        if (!is_string($action) || !in_array($action, ['approve', 'reject'], true)) {
+            self::invalidInput('Select approve or reject.');
+        }
+        $reviewNotes = self::optionalLongText($input['reviewNotes'] ?? '', 'Review notes');
+
+        $statement = Database::connection()->prepare(
+            'SELECT order_id FROM order_price_adjustment_requests WHERE id = :id'
+        );
+        $statement->execute(['id' => $id]);
+        $orderId = $statement->fetchColumn();
+        if (!is_string($orderId)) {
+            self::priceRequestNotFound();
+        }
+
+        $result = Database::transaction(
+            static function (PDO $pdo) use ($id, $orderId, $action, $reviewNotes, $user): array {
+                $order = self::rawOrder($pdo, $orderId, true);
+                if ($order === null) {
+                    self::notFound();
+                }
+                $request = self::rawPriceAdjustment($pdo, $id, true);
+                if ($request === null) {
+                    self::priceRequestNotFound();
+                }
+                if ($request['order_id'] !== $orderId) {
+                    throw new RuntimeException('The price adjustment request order changed unexpectedly.');
+                }
+                if ($request['status'] !== 'Pending') {
+                    self::conflict(
+                        'PRICE_REQUEST_REVIEWED',
+                        'This price adjustment request has already been reviewed.'
+                    );
+                }
+                self::requireActiveAdjustmentUser($pdo, (string) $user['id'], 'Owner');
+
+                $status = $action === 'approve' ? 'Approved' : 'Rejected';
+                $newOrder = $order;
+                if ($action === 'approve') {
+                    if ($order['lifecycle'] !== 'active') {
+                        self::conflict('ORDER_NOT_ACTIVE', 'Price adjustments require an active order.');
+                    }
+                    self::requireActiveAdjustmentUser($pdo, (string) $request['requested_by'], 'Employee');
+                    self::assertCurrentPriceAdjustmentSnapshots($request, $order);
+
+                    $financials = self::calculateFinancials(
+                        $pdo,
+                        (int) $order['quantity'],
+                        $request['proposed_unit_price'] === null
+                            ? (string) $order['unit_selling_price']
+                            : (string) $request['proposed_unit_price'],
+                        $request['proposed_discount_type'] === null
+                            ? (string) $order['discount_type']
+                            : (string) $request['proposed_discount_type'],
+                        $request['proposed_discount_value'] === null
+                            ? (string) $order['discount_value']
+                            : (string) $request['proposed_discount_value'],
+                        self::orderSnapshots($order)
+                    );
+                    self::preventTotalBelowPayments($pdo, $orderId, $financials['total_amount']);
+
+                    $statement = $pdo->prepare(
+                        'UPDATE orders SET unit_selling_price = :unit_selling_price, '
+                        . 'discount_type = :discount_type, discount_value = :discount_value, '
+                        . 'discount_amount = :discount_amount, gross_amount = :gross_amount, '
+                        . 'total_amount = :total_amount, estimated_production_cost = :estimated_production_cost, '
+                        . 'estimated_profit = :estimated_profit WHERE id = :id'
+                    );
+                    $statement->execute(array_merge(
+                        [
+                            'id' => $orderId,
+                            'unit_selling_price' => $request['proposed_unit_price'] === null
+                                ? (string) $order['unit_selling_price']
+                                : (string) $request['proposed_unit_price'],
+                            'discount_type' => $request['proposed_discount_type'] === null
+                                ? (string) $order['discount_type']
+                                : (string) $request['proposed_discount_type'],
+                            'discount_value' => $request['proposed_discount_value'] === null
+                                ? (string) $order['discount_value']
+                                : (string) $request['proposed_discount_value'],
+                        ],
+                        $financials
+                    ));
+                    $newOrder = self::rawOrder($pdo, $orderId, false);
+                }
+
+                $statement = $pdo->prepare(
+                    'UPDATE order_price_adjustment_requests SET status = :status, reviewed_by = :reviewed_by, '
+                    . 'reviewed_at = NOW(), review_notes = :review_notes '
+                    . "WHERE id = :id AND status = 'Pending'"
+                );
+                $statement->execute([
+                    'status' => $status,
+                    'reviewed_by' => $user['id'],
+                    'review_notes' => $reviewNotes,
+                    'id' => $id,
+                ]);
+                if ($statement->rowCount() !== 1) {
+                    self::conflict(
+                        'PRICE_REQUEST_REVIEWED',
+                        'This price adjustment request has already been reviewed.'
+                    );
+                }
+
+                $newRequest = self::rawPriceAdjustment($pdo, $id, false);
+                $auditAction = 'order.price_adjustment.' . $action;
+                self::audit(
+                    $pdo,
+                    $user,
+                    $auditAction,
+                    $id,
+                    $request,
+                    $newRequest,
+                    'price_adjustment_request'
+                );
+                if ($action === 'approve') {
+                    self::audit($pdo, $user, $auditAction, $orderId, $order, $newOrder);
+                }
+
+                return [
+                    'request' => self::findPriceAdjustmentRecord($pdo, $id),
+                    'order' => self::findRecord($pdo, $orderId),
+                ];
+            }
+        );
+
+        return [
+            'request' => self::hydratePriceAdjustment($result['request']),
+            'order' => self::hydrate($result['order']),
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $input
      * @param array<string, mixed> $user
      * @return array<string, mixed>
@@ -387,6 +725,170 @@ final class OrderService
         return is_array($record) ? $record : null;
     }
 
+    private static function priceAdjustmentSelect(): string
+    {
+        return 'SELECT r.*, requester.full_name AS requester_name, reviewer.full_name AS reviewer_name, '
+            . 'o.quantity AS current_quantity, o.unit_selling_price AS current_unit_price, '
+            . 'o.discount_type AS current_discount_type, o.discount_value AS current_discount_value, '
+            . 'o.discount_amount AS current_discount_amount, o.gross_amount AS current_gross_amount, '
+            . 'o.total_amount AS current_total_amount, '
+            . 'o.estimated_production_cost AS current_estimated_production_cost, '
+            . 'o.estimated_profit AS current_estimated_profit, o.lifecycle AS order_lifecycle, '
+            . 'COALESCE(r.proposed_unit_price, r.original_unit_price) AS effective_unit_price, '
+            . 'COALESCE(r.proposed_discount_type, r.original_discount_type) AS effective_discount_type, '
+            . 'COALESCE(r.proposed_discount_value, r.original_discount_value) AS effective_discount_value, '
+            . 'ROUND(r.original_quantity * COALESCE(r.proposed_unit_price, r.original_unit_price), 2) '
+            . 'AS proposed_gross_amount, '
+            . 'r.original_estimated_production_cost AS proposed_estimated_production_cost, '
+            . 'r.proposed_total_amount - r.original_estimated_production_cost AS proposed_estimated_profit '
+            . 'FROM order_price_adjustment_requests r '
+            . 'INNER JOIN orders o ON o.id = r.order_id '
+            . 'INNER JOIN users requester ON requester.id = r.requested_by '
+            . 'LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by ';
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function findPriceAdjustmentRecord(PDO $pdo, string $id): ?array
+    {
+        $statement = $pdo->prepare(self::priceAdjustmentSelect() . 'WHERE r.id = :id');
+        $statement->execute(['id' => $id]);
+        $record = $statement->fetch();
+
+        return is_array($record) ? $record : null;
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function rawPriceAdjustment(PDO $pdo, string $id, bool $lock): ?array
+    {
+        $statement = $pdo->prepare(
+            'SELECT * FROM order_price_adjustment_requests WHERE id = :id' . ($lock ? ' FOR UPDATE' : '')
+        );
+        $statement->execute(['id' => $id]);
+        $record = $statement->fetch();
+
+        return is_array($record) ? $record : null;
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    private static function hydratePriceAdjustment(array $record): array
+    {
+        return [
+            'id' => (string) $record['id'],
+            'orderId' => (string) $record['order_id'],
+            'requestedBy' => (string) $record['requested_by'],
+            'requesterName' => (string) $record['requester_name'],
+            'originalUnitPrice' => (string) $record['original_unit_price'],
+            'originalQuantity' => (int) $record['original_quantity'],
+            'originalGrossAmount' => (string) $record['original_gross_amount'],
+            'originalEstimatedProductionCost' => (string) $record['original_estimated_production_cost'],
+            'originalDiscountType' => (string) $record['original_discount_type'],
+            'originalDiscountValue' => (string) $record['original_discount_value'],
+            'originalDiscountAmount' => (string) $record['original_discount_amount'],
+            'originalTotalAmount' => (string) $record['original_total_amount'],
+            'currentQuantity' => (int) $record['current_quantity'],
+            'currentUnitPrice' => (string) $record['current_unit_price'],
+            'currentDiscountType' => (string) $record['current_discount_type'],
+            'currentDiscountValue' => (string) $record['current_discount_value'],
+            'currentDiscountAmount' => (string) $record['current_discount_amount'],
+            'currentGrossAmount' => (string) $record['current_gross_amount'],
+            'currentTotalAmount' => (string) $record['current_total_amount'],
+            'currentEstimatedProductionCost' => (string) $record['current_estimated_production_cost'],
+            'currentEstimatedProfit' => (string) $record['current_estimated_profit'],
+            'orderLifecycle' => (string) $record['order_lifecycle'],
+            'proposedUnitPrice' => (string) $record['effective_unit_price'],
+            'proposedDiscountType' => (string) $record['effective_discount_type'],
+            'proposedDiscountValue' => (string) $record['effective_discount_value'],
+            'proposedDiscountAmount' => (string) $record['proposed_discount_amount'],
+            'proposedGrossAmount' => (string) $record['proposed_gross_amount'],
+            'proposedTotalAmount' => (string) $record['proposed_total_amount'],
+            'proposedEstimatedProductionCost' => (string) $record['proposed_estimated_production_cost'],
+            'proposedEstimatedProfit' => (string) $record['proposed_estimated_profit'],
+            'reason' => (string) $record['reason'],
+            'status' => (string) $record['status'],
+            'reviewedBy' => $record['reviewed_by'] === null ? null : (string) $record['reviewed_by'],
+            'reviewerName' => $record['reviewer_name'] === null ? null : (string) $record['reviewer_name'],
+            'reviewedAt' => $record['reviewed_at'] === null ? null : (string) $record['reviewed_at'],
+            'reviewNotes' => $record['review_notes'] === null ? null : (string) $record['review_notes'],
+            'createdAt' => (string) $record['created_at'],
+            'updatedAt' => (string) $record['updated_at'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    private static function orderSnapshots(array $order): array
+    {
+        return [
+            'shorts_cost_snapshot' => (string) $order['shorts_cost_snapshot'],
+            'upper_jersey_cost_snapshot' => (string) $order['upper_jersey_cost_snapshot'],
+            'cutting_labor_rate_snapshot' => (string) $order['cutting_labor_rate_snapshot'],
+            'heat_pressing_labor_rate_snapshot' => (string) $order['heat_pressing_labor_rate_snapshot'],
+            'printing_labor_rate_snapshot' => (string) $order['printing_labor_rate_snapshot'],
+        ];
+    }
+
+    /** @param array<string, string> $financials */
+    private static function priceAdjustmentFinancialsChanged(array $order, array $financials): bool
+    {
+        return self::compareMoney((string) $order['gross_amount'], $financials['gross_amount']) !== 0
+            || self::compareMoney((string) $order['discount_amount'], $financials['discount_amount']) !== 0
+            || self::compareMoney((string) $order['total_amount'], $financials['total_amount']) !== 0
+            || self::compareMoney((string) $order['estimated_profit'], $financials['estimated_profit']) !== 0;
+    }
+
+    private static function assertCurrentPriceAdjustmentSnapshots(array $request, array $order): void
+    {
+        $moneyFields = [
+            'original_unit_price' => 'unit_selling_price',
+            'original_gross_amount' => 'gross_amount',
+            'original_estimated_production_cost' => 'estimated_production_cost',
+            'original_discount_value' => 'discount_value',
+            'original_discount_amount' => 'discount_amount',
+            'original_total_amount' => 'total_amount',
+        ];
+        $matches = (int) $request['original_quantity'] === (int) $order['quantity']
+            && $request['original_discount_type'] === $order['discount_type'];
+        foreach ($moneyFields as $requestField => $orderField) {
+            $matches = $matches && self::compareMoney(
+                (string) $request[$requestField],
+                (string) $order[$orderField]
+            ) === 0;
+        }
+        if (!$matches) {
+            self::conflict(
+                'PRICE_REQUEST_STALE',
+                'The order financials changed after this request. Reject it and submit a new request.'
+            );
+        }
+    }
+
+    private static function requireActiveAdjustmentUser(PDO $pdo, string $id, string $role): void
+    {
+        $statement = $pdo->prepare(
+            "SELECT id FROM users WHERE id = :id AND role = :role AND status = 'Active' FOR UPDATE"
+        );
+        $statement->execute(['id' => $id, 'role' => $role]);
+        if ($statement->fetchColumn() === false) {
+            self::permissionDenied();
+        }
+    }
+
+    private static function nextPriceAdjustmentId(PDO $pdo): string
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $id = 'PAR-' . bin2hex(random_bytes(16));
+            $statement = $pdo->prepare('SELECT id FROM order_price_adjustment_requests WHERE id = :id');
+            $statement->execute(['id' => $id]);
+            if ($statement->fetchColumn() === false) {
+                return $id;
+            }
+        }
+
+        throw new RuntimeException('Unable to allocate a unique price adjustment request ID.');
+    }
+
     /**
      * @param array<string, mixed> $record
      * @return array<string, mixed>
@@ -485,6 +987,32 @@ final class OrderService
                 self::invalidInput('Financial snapshots, totals, payments, and workflow state cannot be overridden here.');
             }
         }
+    }
+
+    /** @param array<int, string> $allowed */
+    private static function rejectUnknownAdjustmentInputs(array $input, array $allowed): void
+    {
+        foreach (array_keys($input) as $field) {
+            if (!in_array($field, $allowed, true)) {
+                self::invalidInput('The price adjustment request contains unsupported fields.');
+            }
+        }
+    }
+
+    private static function normalizeAdjustmentMoney(mixed $value, string $label): string
+    {
+        if (!is_string($value)) {
+            self::invalidInput($label . ' must be a decimal value.');
+        }
+
+        $value = trim($value);
+        if (preg_match('/^(\d{1,11})(?:\.(\d{1,2}))?$/', $value, $matches) !== 1) {
+            self::invalidInput($label . ' must be nonnegative with no more than two decimal places.');
+        }
+        $whole = ltrim($matches[1], '0') ?: '0';
+        $fraction = str_pad($matches[2] ?? '', 2, '0');
+
+        return $whole . '.' . $fraction;
     }
 
     private static function validateId(mixed $id): string
@@ -759,7 +1287,8 @@ final class OrderService
         string $action,
         string $orderId,
         ?array $oldValues,
-        ?array $newValues
+        ?array $newValues,
+        string $entityType = 'order'
     ): void {
         $statement = $pdo->prepare(
             'INSERT INTO audit_log '
@@ -770,7 +1299,7 @@ final class OrderService
         $statement->execute([
             'user_id' => $user['id'],
             'action' => $action,
-            'entity_type' => 'order',
+            'entity_type' => $entityType,
             'entity_id' => $orderId,
             'old_values' => self::jsonValues($oldValues),
             'new_values' => self::jsonValues($newValues),
@@ -825,6 +1354,11 @@ final class OrderService
     private static function notFound(): never
     {
         throw new OrderServiceException('ORDER_NOT_FOUND', 'Order not found.', 404);
+    }
+
+    private static function priceRequestNotFound(): never
+    {
+        throw new OrderServiceException('PRICE_REQUEST_NOT_FOUND', 'Price adjustment request not found.', 404);
     }
 
     private static function conflict(string $code, string $message): never
