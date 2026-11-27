@@ -56,7 +56,7 @@
                     <div class="table-wrap"><table class="price-adjustment-table"><thead><tr><th>Request ID</th><th>Order ID</th><th>Requested By</th><th>Original Price</th><th>Proposed Price</th><th>Reason</th><th>Request Date</th><th>Status</th><th>Owner Review Notes</th><th>Actions</th></tr></thead><tbody id="price-adjustment-records"></tbody></table></div>
                     <p id="price-adjustments-empty" class="empty">Loading pending requests…</p>
                 </section>
-                <div class="toolbar"><input id="search" type="search" placeholder="Search records" aria-label="Search records"><select id="filter" aria-label="Filter records"><option value="">All records</option></select><button id="add-button" class="primary" type="button">Add Record</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Team</th><th>Quantity</th><th>Total</th><th>Balance</th><th>Due</th><th>Status</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching records found.</p></section>
+                <div class="toolbar"><input id="search" type="search" placeholder="Search records" aria-label="Search records"><select id="filter" aria-label="Filter records"><option value="">All records</option></select><button id="quote-button" type="button" hidden>What-If Quote</button><button id="add-button" class="primary" type="button">Add Record</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Team</th><th>Quantity</th><th>Total</th><th>Balance</th><th>Due</th><th>Status</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching records found.</p></section>
             <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog" class="plain">Close</button></div><input type="hidden" name="id" id="field-id"><div class="form-grid">                        <label for="field-customerId">Customer<select id="field-customerId" name="customerId" required></select></label>
                         <label for="field-team">Team Name<input id="field-team" name="team" type="text" maxlength="160"></label>
                         <label for="field-productId">Product & Configured Unit<select id="field-productId" name="productId" required></select></label>
@@ -101,6 +101,23 @@
                 <div class="dialog-heading"><h2>Price Adjustment Details</h2><button type="button" id="close-price-details" class="plain">Close</button></div>
                 <div id="price-details-content" class="form-preview"></div>
                 <div class="dialog-actions"><button type="button" id="cancel-price-details">Close</button></div>
+            </dialog>
+            <dialog id="quote-dialog">
+                <form id="quote-form">
+                    <div class="dialog-heading"><h2>What-If Quotation Calculator</h2><button type="button" id="close-quote" class="plain">Close</button></div>
+                    <p class="form-preview">Estimate only. No order, payment, or saved record is created. Recalculate as often as needed.</p>
+                    <div class="form-grid">
+                        <label for="quote-product">Active Product<select id="quote-product" name="productId" required></select></label>
+                        <label for="quote-quantity">Quantity<input id="quote-quantity" name="quantity" type="number" min="1" max="4294967295" step="1" value="1" required></label>
+                        <label for="quote-price">Current Selling Price per Unit (₱)<input id="quote-price" type="text" readonly></label>
+                        <label for="quote-cost">Current Production Cost per Unit (₱)<input id="quote-cost" type="text" readonly></label>
+                        <label for="quote-discount-type">Discount Type<select id="quote-discount-type" name="discountType"><option value="NONE">None</option><option value="PERCENTAGE">Percentage</option><option value="FIXED">Fixed</option></select></label>
+                        <label for="quote-discount-value">Discount Value<input id="quote-discount-value" name="discountValue" type="text" inputmode="decimal" value="0.00" disabled></label>
+                        <div id="quote-result" class="form-preview full" aria-live="polite">Select a product and quantity, then choose Calculate Estimate.</div>
+                    </div>
+                    <p class="error" id="quote-error" role="alert"></p>
+                    <div class="dialog-actions"><button type="button" id="cancel-quote">Cancel</button><button type="submit" class="primary" id="calculate-quote">Calculate Estimate</button></div>
+                </form>
             </dialog>
             </main>
         </div>

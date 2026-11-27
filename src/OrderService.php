@@ -810,6 +810,143 @@ final class OrderService
         );
     }
 
+    /**
+     * Owner-only, side-effect-free what-if calculation. This is the single
+     * read-only entry point for estimated order financials: it delegates to
+     * calculateFinancials() so a quote and a saved order can never diverge.
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $user
+     * @return array<string, mixed>
+     */
+    public static function quote(array $input, array $user): array
+    {
+        // Defence in depth: the endpoint also requires an Owner, but a direct
+        // service-level caller must fail closed as well.
+        $owner = Authorization::requireOwner();
+        if ((string) ($user['id'] ?? '') !== (string) $owner['id']
+            || ($user['role'] ?? null) !== 'Owner'
+        ) {
+            self::permissionDenied();
+        }
+
+        // Quotation-specific whitelist: keep the price-adjustment helper and
+        // its message unchanged for its own callers.
+        foreach (array_keys($input) as $field) {
+            if (!in_array(
+                $field,
+                ['_csrf', 'productId', 'quantity', 'discountType', 'discountValue'],
+                true
+            )) {
+                self::invalidInput('The quotation request contains unsupported fields.');
+            }
+        }
+
+        $productId = self::validateId($input['productId'] ?? null);
+        $quantity = $input['quantity'] ?? null;
+        if (!is_string($quantity) || preg_match('/^[1-9]\d*$/', $quantity) !== 1) {
+            self::invalidInput('Quantity must be a positive whole number.');
+        }
+        if (strlen($quantity) > 10 || (int) $quantity > 4294967295) {
+            self::invalidInput('Quantity is too large.');
+        }
+        $quantity = (int) $quantity;
+
+        $discountType = $input['discountType'] ?? null;
+        if (
+            !is_string($discountType)
+            || !in_array($discountType, ['NONE', 'PERCENTAGE', 'FIXED'], true)
+        ) {
+            self::invalidInput('Select None, Percentage, or Fixed for the discount.');
+        }
+        $discountValue = self::normalizeAdjustmentMoney(
+            $input['discountValue'] ?? null,
+            'Discount value'
+        );
+        if ($discountType === 'NONE') {
+            if (self::compareMoney($discountValue, '0.00') !== 0) {
+                self::invalidInput('A discount type of None requires a zero discount value.');
+            }
+        } elseif (
+            $discountType === 'PERCENTAGE'
+            && self::compareMoney($discountValue, '100.00') > 0
+        ) {
+            self::invalidInput('Percentage discount cannot exceed 100.');
+        }
+
+        // Read-only snapshot of current master data. No FOR UPDATE / lock and
+        // no transaction: a quote never writes or allocates identifiers.
+        $pdo = Database::connection();
+        $statement = $pdo->prepare(
+            'SELECT id, name, selling_price, shorts_cost, upper_jersey_cost, '
+            . 'cutting_labor_rate, heat_pressing_labor_rate, printing_labor_rate, '
+            . '(shorts_cost + upper_jersey_cost + cutting_labor_rate '
+            . '+ heat_pressing_labor_rate + printing_labor_rate) AS unit_cost '
+            . 'FROM products WHERE id = :id AND is_active = TRUE'
+        );
+        $statement->execute(['id' => $productId]);
+        $product = $statement->fetch();
+        if (!is_array($product)) {
+            self::invalidInput('Select an active product.');
+        }
+
+        $snapshots = [
+            'shorts_cost_snapshot' => (string) $product['shorts_cost'],
+            'upper_jersey_cost_snapshot' => (string) $product['upper_jersey_cost'],
+            'cutting_labor_rate_snapshot' => (string) $product['cutting_labor_rate'],
+            'heat_pressing_labor_rate_snapshot' => (string) $product['heat_pressing_labor_rate'],
+            'printing_labor_rate_snapshot' => (string) $product['printing_labor_rate'],
+        ];
+        $unitPrice = (string) $product['selling_price'];
+
+        // Obtain gross from the authoritative calculation instead of writing
+        // a second gross formula, then apply the saved-order FIXED rule.
+        $noDiscount = self::calculateFinancials(
+            $pdo,
+            $quantity,
+            $unitPrice,
+            'NONE',
+            '0.00',
+            $snapshots
+        );
+        if (
+            $discountType === 'FIXED'
+            && self::compareMoney($discountValue, $noDiscount['gross_amount']) > 0
+        ) {
+            self::invalidInput('Fixed discount cannot exceed the gross amount.');
+        }
+
+        $financials = self::calculateFinancials(
+            $pdo,
+            $quantity,
+            $unitPrice,
+            $discountType,
+            $discountValue,
+            $snapshots
+        );
+
+        // Every monetary response value is checked here as an exact
+        // two-decimal string before it leaves this read-only entry point.
+        return [
+            'productId' => (string) $product['id'],
+            'productName' => (string) $product['name'],
+            'quantity' => $quantity,
+            'unitSellingPrice' => self::quoteMoney($unitPrice, 'Selling price'),
+            'unitProductionCost' => self::quoteMoney((string) $product['unit_cost'], 'Production cost'),
+            'discountType' => $discountType,
+            'discountValue' => self::quoteMoney($discountValue, 'Discount value'),
+            'grossAmount' => self::quoteMoney($financials['gross_amount'], 'Gross amount'),
+            'discountAmount' => self::quoteMoney($financials['discount_amount'], 'Discount amount'),
+            'estimatedRevenue' => self::quoteMoney($financials['total_amount'], 'Estimated revenue'),
+            'estimatedProductionCost' => self::quoteMoney(
+                $financials['estimated_production_cost'],
+                'Estimated production cost'
+            ),
+            'estimatedProfit' => self::quoteMoney($financials['estimated_profit'], 'Estimated profit'),
+            'isEstimate' => true,
+        ];
+    }
+
     private static function orderSelect(): string
     {
         $unitCost = '(o.shorts_cost_snapshot + o.upper_jersey_cost_snapshot '
@@ -1145,6 +1282,20 @@ final class OrderService
         $fraction = str_pad($matches[2] ?? '', 2, '0');
 
         return $whole . '.' . $fraction;
+    }
+
+    /**
+     * Quote-only response guard: reject any monetary value that is not an
+     * exact two-decimal string within DECIMAL(15,2)'s whole-number range.
+     * Saved-order calculations are untouched.
+     */
+    private static function quoteMoney(string $value, string $label): string
+    {
+        if (preg_match('/^-?\d{1,13}\.\d{2}$/', $value) !== 1) {
+            self::invalidInput($label . ' is outside the supported monetary range.');
+        }
+
+        return $value;
     }
 
     private static function validateId(mixed $id): string

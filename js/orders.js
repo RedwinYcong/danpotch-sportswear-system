@@ -39,6 +39,18 @@ document.addEventListener("DOMContentLoaded", function () {
     const proposedDiscountValue = document.getElementById("proposed-discount-value");
     const priceDetailsDialog = document.getElementById("price-details-dialog");
     const priceDetailsContent = document.getElementById("price-details-content");
+    const quoteButton = document.getElementById("quote-button");
+    const quoteDialog = document.getElementById("quote-dialog");
+    const quoteForm = document.getElementById("quote-form");
+    const quoteProduct = document.getElementById("quote-product");
+    const quoteQuantity = document.getElementById("quote-quantity");
+    const quotePrice = document.getElementById("quote-price");
+    const quoteCost = document.getElementById("quote-cost");
+    const quoteDiscountType = document.getElementById("quote-discount-type");
+    const quoteDiscountValue = document.getElementById("quote-discount-value");
+    const quoteResult = document.getElementById("quote-result");
+    const quoteError = document.getElementById("quote-error");
+    const quoteSubmit = document.getElementById("calculate-quote");
     const sortSelect = document.createElement("select");
     let orders = [];
     let customers = [];
@@ -48,6 +60,8 @@ document.addEventListener("DOMContentLoaded", function () {
     let isOwner = false;
     let isEmployee = false;
     let mutationPending = false;
+    let quotePending = false;
+    let quoteGeneration = 0;
     let refreshGeneration = 0;
     let editingOrder = null;
     let priceRequestOrder = null;
@@ -161,9 +175,163 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function applyRoleNavigation() {
+        // The button is hidden in the HTML until an Owner session is verified.
+        if (quoteButton) quoteButton.hidden = isOwner !== true;
         if (isOwner === true) return;
         const paymentsLink = document.querySelector('.nav-link[href="payments.html"]');
         if (paymentsLink) paymentsLink.hidden = true;
+    }
+
+    // Changing any quotation input, closing the dialog, or reopening it
+    // invalidates in-flight responses and removes confidential results/errors.
+    function invalidateQuote() {
+        quoteGeneration += 1;
+        quoteError.textContent = "";
+        quoteResult.textContent = "Select a product and quantity, then choose Calculate Estimate.";
+    }
+
+    function quoteSelectedProduct() {
+        return products.find(function (product) { return product.id === quoteProduct.value; });
+    }
+
+    function updateQuoteFinancialDisplay() {
+        const product = quoteSelectedProduct();
+        quotePrice.value = product ? money(product.sellingPrice) : "";
+        quoteCost.value = product && isOwner === true ? money(product.unitCost) : "";
+    }
+
+    function updateQuoteDiscountInput() {
+        const none = quoteDiscountType.value === "NONE";
+        quoteDiscountValue.disabled = none;
+        if (none) quoteDiscountValue.value = "0.00";
+        else if (quoteDiscountValue.value.trim() === "") quoteDiscountValue.value = "0.00";
+    }
+
+    function openQuoteDialog() {
+        if (isOwner !== true) return;
+        if (products.length === 0) {
+            notify("Add an active Product before creating an estimate.");
+            return;
+        }
+        invalidateQuote();
+        quoteForm.reset();
+        setSelect(quoteProduct, products.map(function (product) {
+            return {
+                value: product.id,
+                label: product.name + " — " + product.category + " (" + money(product.sellingPrice) + ")"
+            };
+        }));
+        quoteQuantity.value = 1;
+        quoteDiscountType.value = "NONE";
+        updateQuoteFinancialDisplay();
+        updateQuoteDiscountInput();
+        quoteDialog.showModal();
+    }
+
+    function quoteRow(label, value) {
+        const row = document.createElement("p");
+        const name = document.createElement("strong");
+        name.textContent = label + ": ";
+        row.appendChild(name);
+        row.appendChild(document.createTextNode(value));
+        return row;
+    }
+
+    function discountLabel(type, value) {
+        if (type === "PERCENTAGE") return "Percentage (" + value + "%)";
+        if (type === "FIXED") return "Fixed (" + money(value) + ")";
+        return "None";
+    }
+
+    function renderQuoteResult(estimate) {
+        quoteResult.replaceChildren();
+        const heading = document.createElement("strong");
+        heading.textContent = "Estimated result — simulation only; not saved.";
+        quoteResult.appendChild(heading);
+        [
+            ["Product", estimate.productName],
+            ["Quantity", String(estimate.quantity)],
+            ["Unit selling price", money(estimate.unitSellingPrice)],
+            ["Unit production cost", money(estimate.unitProductionCost)],
+            ["Discount", discountLabel(estimate.discountType, estimate.discountValue)],
+            ["Gross amount", money(estimate.grossAmount)],
+            ["Discount amount", money(estimate.discountAmount)],
+            ["Estimated revenue", money(estimate.estimatedRevenue)],
+            ["Estimated production cost", money(estimate.estimatedProductionCost)],
+            ["Estimated profit", money(estimate.estimatedProfit)]
+        ].forEach(function (row) {
+            quoteResult.appendChild(quoteRow(row[0], row[1]));
+        });
+        const note = document.createElement("p");
+        note.textContent = "No order ID or payment was created. Creating an order is a separate action.";
+        quoteResult.appendChild(note);
+    }
+
+    function validateQuoteInput() {
+        const quantity = quoteQuantity.value.trim();
+        if (
+            !/^[1-9]\d*$/.test(quantity)
+            || quantity.length > 10
+            || Number(quantity) > 4294967295
+        ) {
+            return "Quantity must be a positive whole number within the supported limit.";
+        }
+        const type = quoteDiscountType.value;
+        if (!["NONE", "PERCENTAGE", "FIXED"].includes(type)) {
+            return "Select None, Percentage, or Fixed for the discount.";
+        }
+        const value = quoteDiscountValue.value.trim();
+        if (!validAdjustmentMoney(value)) {
+            return "Enter a nonnegative discount value with no more than two decimal places.";
+        }
+        if (type === "NONE" && compareMoney(value, "0.00") !== 0) {
+            return "A discount type of None requires a zero discount value.";
+        }
+        if (type === "PERCENTAGE" && compareMoney(value, "100.00") > 0) {
+            return "Percentage discount cannot exceed 100.";
+        }
+        const product = quoteSelectedProduct();
+        if (!product) return "Select an active product.";
+        if (
+            type === "FIXED"
+            && compareMoney(value, multiplyMoney(product.sellingPrice, quantity)) > 0
+        ) {
+            return "Fixed discount cannot exceed the gross amount.";
+        }
+        return null;
+    }
+
+    async function submitQuote(event) {
+        event.preventDefault();
+        if (isOwner !== true || quotePending) return;
+        const error = validateQuoteInput();
+        if (error !== null) {
+            quoteError.textContent = error;
+            return;
+        }
+        // Capture the session/input generation before awaiting: a response
+        // that arrives after inputs changed, dialog closed, or role changed
+        // must never be rendered.
+        const generation = quoteGeneration;
+        quotePending = true;
+        quoteSubmit.disabled = true;
+        quoteError.textContent = "";
+        try {
+            const data = await DanpotchAuth.request("api/orders/quote.php", "POST", {
+                productId: quoteProduct.value,
+                quantity: quoteQuantity.value.trim(),
+                discountType: quoteDiscountType.value,
+                discountValue: quoteDiscountValue.value.trim()
+            });
+            if (isOwner !== true || !quoteDialog.open || generation !== quoteGeneration) return;
+            renderQuoteResult(data);
+        } catch (err) {
+            if (isOwner !== true || !quoteDialog.open || generation !== quoteGeneration) return;
+            handleError(err, quoteError);
+        } finally {
+            quotePending = false;
+            quoteSubmit.disabled = false;
+        }
     }
 
     function handleError(error, target) {
@@ -1188,6 +1356,21 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("cancel-price-details").addEventListener("click", function () {
         priceDetailsDialog.close();
     });
+    quoteButton.addEventListener("click", openQuoteDialog);
+    document.getElementById("close-quote").addEventListener("click", function () {
+        quoteDialog.close();
+    });
+    document.getElementById("cancel-quote").addEventListener("click", function () {
+        quoteDialog.close();
+    });
+    quoteForm.addEventListener("submit", submitQuote);
+    quoteProduct.addEventListener("change", updateQuoteFinancialDisplay);
+    quoteDiscountType.addEventListener("change", updateQuoteDiscountInput);
+    [quoteProduct, quoteQuantity, quoteDiscountType, quoteDiscountValue].forEach(function (input) {
+        input.addEventListener("input", invalidateQuote);
+        input.addEventListener("change", invalidateQuote);
+    });
+    quoteDialog.addEventListener("close", invalidateQuote);
 
     (async function initialize() {
         try {
