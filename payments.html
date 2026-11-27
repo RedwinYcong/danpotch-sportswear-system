@@ -9,9 +9,9 @@
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/forms.css">
     <link rel="stylesheet" href="css/tables.css">
-    <script src="js/storage.js" defer></script>
+    <script src="js/auth-api.js" defer></script>
+    <script src="js/auth-ui.js" defer></script>
     <script src="js/main.js" defer></script>
-    <script src="js/crud-helper.js" defer></script>
     <script src="js/payments.js" defer></script>
 </head>
 <body data-page="payments">
@@ -31,20 +31,23 @@
                 <a class="nav-link" href="users.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h5M19.5 5.5v5"/></svg><span>User Management</span></a>
                 <a class="nav-link" href="settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Settings</span></a>
             </nav>
-            <div class="sidebar-foot">Internal Operations · Demo</div>
+            <button class="sidebar-signout" type="button"><svg class="sidebar-signout-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Sign Out</span></button>
+            <div class="sidebar-foot">Internal Operations</div>
         </aside>
         <div class="workspace">
             <header class="topbar">
                 <button id="menu-toggle" class="menu-toggle" aria-label="Toggle menu">☰</button>
                 <div><p class="breadcrumb">Management / Payments</p><h1>Payments</h1></div>
-                <span class="user-role">Owner · Demo Mode</span>
+                <span class="user-role">Loading account…</span>
             </header>
             <main class="main-content">
                 <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
-                <div class="toolbar"><input id="search" type="search" placeholder="Search records" aria-label="Search records"><select id="filter" aria-label="Filter records"><option value="">All records</option></select><button id="add-button" class="primary" type="button">Add Payment</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Payment</th><th>Order</th><th>Date</th><th>Amount</th><th>Method</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching records found.</p></section>
-            <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog" class="plain">Close</button></div><input type="hidden" name="id" id="field-id"><div class="form-grid">                        <label for="field-orderId">Order<select id="field-orderId" name="orderId"></select></label>
-                        <label for="field-date">Payment Date<input id="field-date" name="date" type="date" ></label>
-                        <label for="field-amount">Amount (₱)<input id="field-amount" name="amount" type="number" min="0" step="any"></label>
+                <div id="verification-notice" class="notification" role="alert" hidden><span id="verification-message"></span> <button id="verify-ack-button" class="primary" type="button" disabled>I verified the payment list</button></div>
+                <div class="toolbar"><input id="search" type="search" placeholder="Search records" aria-label="Search records"><select id="filter" aria-label="Filter records"><option value="">All records</option></select><button id="add-button" class="primary" type="button" disabled hidden>Add Payment</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Payment</th><th>Order</th><th>Date</th><th>Amount</th><th>Method</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching records found.</p></section>
+            <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog" class="plain">Close</button></div><div class="form-grid">                        <label for="field-orderId">Order<select id="field-orderId" name="orderId"></select></label>
+                         <label for="field-paymentType">Payment Type<select id="field-paymentType" name="paymentType"><option value="">Select payment type</option><option value="Down Payment">Down Payment</option><option value="Additional Payment">Additional Payment</option></select></label>
+                         <label for="field-date">Payment Date<input id="field-date" name="date" type="date" ></label>
+                        <label for="field-amount">Amount (₱)<input id="field-amount" name="amount" type="text" inputmode="decimal" placeholder="0.00"></label>
                         <label for="field-method">Payment Method<select id="field-method" name="method"></select></label>
                         <label for="field-reference">Reference Number<input id="field-reference" name="reference" type="text" ></label>
                         <label for="field-notes">Notes<input id="field-notes" name="notes" type="text" ></label></div><p class="error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button type="submit" class="primary">Save Record</button></div></form></dialog>
