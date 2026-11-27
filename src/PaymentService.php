@@ -30,6 +30,17 @@ final class PaymentService
 
     private const PAYMENT_TYPES = ['Down Payment', 'Additional Payment'];
 
+    /**
+     * Request-local scopes keyed by PDO object id. A scope is opened by the
+     * order-creation workflow immediately before the order row is inserted and
+     * is consumed once by the initial payment writer in the same transaction.
+     * This ties the payment to a specific newly allocated order id without a
+     * schema column, a new endpoint, or a caller-supplied boolean/timestamp.
+     *
+     * @var array<int, array{orderId: string, token: string}>
+     */
+    private static array $initialPaymentScopes = [];
+
     /** @return array<int, array<string, mixed>> */
     public static function all(): array
     {
@@ -145,6 +156,201 @@ final class PaymentService
             }
 
             throw $exception;
+        }
+    }
+
+    /**
+     * Normalize an optional initial down-payment amount. A blank or omitted
+     * value means no payment record. The same decimal rules as the dedicated
+     * payment writer are used; no floats are involved.
+     */
+    public static function normalizeInitialDownPayment(mixed $value): ?string
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+
+        return self::normalizeMoney($value, 'Initial down payment');
+    }
+
+    /**
+     * Open a request-local scope for the id allocated to an order that is
+     * about to be inserted inside the current transaction.
+     */
+    public static function openInitialDownPaymentScope(PDO $pdo, string $orderId): string
+    {
+        if (!$pdo->inTransaction()) {
+            self::conflict(
+                'TRANSACTION_REQUIRED',
+                'An initial down payment requires the order creation transaction.'
+            );
+        }
+
+        $token = bin2hex(random_bytes(16));
+        self::$initialPaymentScopes[spl_object_id($pdo)] = [
+            'orderId' => $orderId,
+            'token' => $token,
+        ];
+
+        return $token;
+    }
+
+    public static function closeInitialDownPaymentScope(PDO $pdo): void
+    {
+        unset(self::$initialPaymentScopes[spl_object_id($pdo)]);
+    }
+
+    /**
+     * Internal writer for a new order's optional initial down payment.
+     *
+     * This method is not an API endpoint. It is callable only from the
+     * new-order creation workflow, inside that workflow's existing
+     * transaction. It never starts, commits, or rolls back a transaction;
+     * failures propagate so the outer transaction rolls everything back.
+     *
+     * @param array<string, mixed> $user
+     * @return array<string, mixed>
+     */
+    public static function recordInitialDownPayment(
+        PDO $pdo,
+        string $scopeToken,
+        string $orderId,
+        mixed $amount,
+        mixed $method,
+        array $user,
+        string $paymentDate
+    ): array {
+        if (!$pdo->inTransaction()) {
+            self::conflict(
+                'TRANSACTION_REQUIRED',
+                'An initial down payment requires the order creation transaction.'
+            );
+        }
+
+        // Consume the one-time scope before any further work. A missing,
+        // mismatched, or replayed scope fails closed.
+        $scopeKey = spl_object_id($pdo);
+        $scope = self::$initialPaymentScopes[$scopeKey] ?? null;
+        unset(self::$initialPaymentScopes[$scopeKey]);
+        if (
+            !is_array($scope)
+            || !isset($scope['orderId'], $scope['token'])
+            || !is_string($scope['token'])
+            || $scope['orderId'] !== $orderId
+            || !hash_equals($scope['token'], $scopeToken)
+        ) {
+            self::conflict(
+                'INVALID_CREATION_SCOPE',
+                'The initial payment must belong to the current order creation.'
+            );
+        }
+
+        // Validate the amount here as well as in the caller; this writer never
+        // trusts a caller to have normalized or bounded the value.
+        $amount = self::normalizeInitialDownPayment($amount);
+        if ($amount === null || self::compareMoney($amount, '0.00') <= 0) {
+            self::invalidInput('Initial down payment must be a positive decimal amount.');
+        }
+
+        $recordedBy = self::authenticatedInitialRecorder($user);
+
+        // Order row first, matching the lock order of PaymentService::create().
+        $order = self::lockOrder($pdo, $orderId);
+        if ($order === null) {
+            self::orderNotFound();
+        }
+        if (
+            !isset($order['lifecycle'], $order['total_amount'], $order['created_by'])
+            || !is_string($order['lifecycle'])
+            || preg_match('/^\d{1,13}(?:\.\d{1,2})?$/', (string) $order['total_amount']) !== 1
+        ) {
+            throw new RuntimeException('The locked order record is invalid.');
+        }
+        if ($order['lifecycle'] !== 'active') {
+            self::conflict('ORDER_NOT_ACTIVE', 'Payments require an active order.');
+        }
+        if ((string) $order['created_by'] !== $recordedBy) {
+            self::permissionDenied();
+        }
+
+        $statement = $pdo->prepare('SELECT COUNT(*) FROM payments WHERE order_id = :order_id');
+        $statement->execute(['order_id' => $orderId]);
+        if ((int) $statement->fetchColumn() > 0) {
+            self::conflict('PAYMENT_ALREADY_RECORDED', 'This order already has a recorded payment.');
+        }
+
+        // Recorder row second; the PAY sequence is locked afterwards.
+        self::requireActiveInitialRecorder($pdo, $recordedBy);
+
+        $remaining = self::remainingBalance($pdo, $orderId, (string) $order['total_amount']);
+        if (self::compareMoney($amount, $remaining) > 0) {
+            self::conflict(
+                'PAYMENT_EXCEEDS_BALANCE',
+                'Payment exceeds the remaining order balance.'
+            );
+        }
+
+        $method = self::requiredText($method, 'Payment method', 40);
+        $date = self::validateDate($paymentDate, 'Payment date');
+
+        $id = self::nextPaymentId($pdo);
+        $statement = $pdo->prepare(
+            'INSERT INTO payments '
+            . '(id, order_id, payment_type, payment_date, amount, method, '
+            . 'reference_number, notes, recorded_by) '
+            . 'VALUES (:id, :order_id, :payment_type, :payment_date, :amount, :method, '
+            . ':reference_number, :notes, :recorded_by)'
+        );
+        $statement->execute([
+            'id' => $id,
+            'order_id' => $orderId,
+            'payment_type' => 'Down Payment',
+            'payment_date' => $date,
+            'amount' => $amount,
+            'method' => $method,
+            'reference_number' => null,
+            'notes' => null,
+            'recorded_by' => $recordedBy,
+        ]);
+
+        $record = self::findRecord($pdo, $id);
+        if ($record === null) {
+            throw new RuntimeException('The payment record could not be read after insertion.');
+        }
+        self::audit($pdo, $recordedBy, $id, $record);
+
+        return self::hydrate($record);
+    }
+
+    /**
+     * Authenticated recorder for the order-creation path. Both roles are
+     * permitted here; the dedicated Payments API remains Owner-only.
+     *
+     * @param array<string, mixed> $user
+     */
+    private static function authenticatedInitialRecorder(array $user): string
+    {
+        $id = $user['id'] ?? null;
+        if (!is_string($id) || trim($id) === '' || strlen($id) > 40) {
+            self::invalidInput('A valid authenticated session is required.');
+        }
+        $role = $user['role'] ?? null;
+        if ($role !== 'Owner' && $role !== 'Employee') {
+            self::permissionDenied();
+        }
+
+        return trim($id);
+    }
+
+    private static function requireActiveInitialRecorder(PDO $pdo, string $userId): void
+    {
+        $statement = $pdo->prepare(
+            "SELECT id FROM users WHERE id = :id "
+            . "AND role IN ('Owner', 'Employee') AND status = 'Active' FOR UPDATE"
+        );
+        $statement->execute(['id' => $userId]);
+        if ($statement->fetchColumn() === false) {
+            self::permissionDenied();
         }
     }
 

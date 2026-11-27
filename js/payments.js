@@ -653,6 +653,12 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         isOwner = session.user.role === "Owner";
+        if (!isOwner) {
+            // The Payments API is Owner-only. Do not request payment records
+            // for Employees; return them to their authorized workspace.
+            window.location.replace("orders.html");
+            return;
+        }
         document.querySelector(".user-role").textContent =
             (session.user.fullName || session.user.username || "") + " · " + session.user.role;
         updateAddButtonState();

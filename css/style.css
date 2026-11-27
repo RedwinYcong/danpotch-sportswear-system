@@ -17,6 +17,13 @@
     box-sizing: border-box;
 }
 
+/* Author display rules (for example .nav-link { display: flex }) otherwise
+   override the browser's [hidden] rule. Role-restricted links and hidden form
+   fields must disappear at every viewport width. */
+[hidden] {
+    display: none !important;
+}
+
 body {
     margin: 0;
     background: var(--background);

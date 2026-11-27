@@ -7,7 +7,7 @@ require_once dirname(__DIR__, 2) . '/src/PaymentService.php';
 
 try {
     Api::requireMethod('GET');
-    Auth::requireRole('Owner', 'Employee');
+    Authorization::requireOwner();
 
     if (array_key_exists('id', $_GET)) {
         Api::success(['payment' => PaymentService::find($_GET['id'])]);

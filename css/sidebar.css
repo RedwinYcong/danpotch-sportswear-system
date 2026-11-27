@@ -124,3 +124,44 @@
 .nav-link { display: flex; align-items: center; gap: 12px; min-height: 42px; }
 .nav-icon { width: 19px; height: 19px; flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .nav-link { transition: none; } }
+
+/* Between the full navigation and the <800px collapsible drawer, keep icons
+   visible but compact so the sidebar does not dominate narrow workspaces. */
+@media (min-width: 801px) and (max-width: 1280px) {
+    .sidebar { width: 68px; }
+
+    .brand {
+        padding: 18px 0;
+        text-align: center;
+        font-size: 0;
+        letter-spacing: 0;
+        overflow: hidden;
+    }
+
+    .brand::after {
+        content: "J";
+        font-size: 16px;
+        font-weight: 700;
+    }
+
+    .sidebar nav { padding: 12px 6px; }
+
+    .nav-link {
+        justify-content: center;
+        gap: 0;
+        padding: 10px 0;
+    }
+
+    .nav-link span,
+    .sidebar-foot,
+    .sidebar .sidebar-signout span { display: none; }
+
+    .nav-icon { width: 20px; height: 20px; }
+
+    .sidebar .sidebar-signout {
+        width: calc(100% - 12px);
+        margin: 0 6px 6px;
+        padding: 10px 0;
+        justify-content: center;
+    }
+}

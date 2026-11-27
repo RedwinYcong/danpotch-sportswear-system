@@ -44,6 +44,12 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
+    function applyRoleNavigation() {
+        if (isOwner === true) return;
+        const paymentsLink = document.querySelector('.nav-link[href="payments.html"]');
+        if (paymentsLink) paymentsLink.hidden = true;
+    }
+
     function render() {
         const tbody = document.getElementById("records");
         const query = search.value.toLowerCase().trim();
@@ -51,17 +57,24 @@ document.addEventListener("DOMContentLoaded", function () {
             return (item.name + " " + item.category).toLowerCase().includes(query);
         });
 
+        const headerCells = document.querySelectorAll("table thead th");
+        [4, 5].forEach(function (index) {
+            if (headerCells[index]) headerCells[index].hidden = isOwner !== true;
+        });
+
         tbody.replaceChildren();
         matching.forEach(function (item) {
             const row = document.createElement("tr");
-            [
+            const values = [
                 item.id,
                 item.name,
                 item.category,
-                money(item.sellingPrice),
-                money(item.unitCost),
-                money(item.profitPerUnit)
-            ].forEach(function (value) {
+                money(item.sellingPrice)
+            ];
+            if (isOwner === true) {
+                values.push(money(item.unitCost), money(item.profitPerUnit));
+            }
+            values.forEach(function (value) {
                 cell(row, value);
             });
 
@@ -103,15 +116,19 @@ document.addEventListener("DOMContentLoaded", function () {
         const lines = [
             "Product: " + item.name,
             "Category: " + item.category,
-            "Selling price per unit: " + money(item.sellingPrice),
-            "Shorts cost: " + money(item.shortsCost),
-            "Upper jersey cost: " + money(item.upperJerseyCost),
-            "Cutting labor rate: " + money(item.cuttingLaborRate),
-            "Heat pressing labor rate: " + money(item.heatPressingLaborRate),
-            "Printing labor rate: " + money(item.printingLaborRate),
-            "Total unit production cost: " + money(item.unitCost),
-            "Estimated profit per unit: " + money(item.profitPerUnit)
+            "Selling price per unit: " + money(item.sellingPrice)
         ];
+        if (isOwner === true) {
+            lines.push(
+                "Shorts cost: " + money(item.shortsCost),
+                "Upper jersey cost: " + money(item.upperJerseyCost),
+                "Cutting labor rate: " + money(item.cuttingLaborRate),
+                "Heat pressing labor rate: " + money(item.heatPressingLaborRate),
+                "Printing labor rate: " + money(item.printingLaborRate),
+                "Total unit production cost: " + money(item.unitCost),
+                "Estimated profit per unit: " + money(item.profitPerUnit)
+            );
+        }
 
         container.replaceChildren();
         lines.forEach(function (line) {
@@ -219,6 +236,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             isOwner = session.user.role === "Owner";
             addButton.hidden = !isOwner;
+            applyRoleNavigation();
             document.querySelector(".user-role").textContent =
                 session.user.username + " · " + session.user.role;
             await refresh();

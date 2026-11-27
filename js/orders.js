@@ -8,6 +8,8 @@ document.addEventListener("DOMContentLoaded", function () {
         "Ready for Pickup",
         "Completed"
     ];
+    // Same payment methods used by the dedicated Payments page.
+    const PAYMENT_METHODS = ["Cash", "GCash", "Maya", "Bank Transfer"];
     const form = document.getElementById("record-form");
     const editor = document.getElementById("editor");
     const detail = document.getElementById("detail-dialog");
@@ -114,6 +116,54 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function subtractMoney(left, right) {
         return fromCents(toCents(left) - toCents(right));
+    }
+
+    function validInitialDownPayment(value) {
+        if (typeof value !== "string") return false;
+        const trimmed = value.trim();
+        return /^\d{1,11}(?:\.\d{1,2})?$/.test(trimmed) && toCents(trimmed) > 0n;
+    }
+
+    function initialDownPaymentValue() {
+        const input = document.getElementById("field-down-payment");
+        if (!input) return null;
+        const raw = input.value.trim();
+        if (raw === "") return null;
+        return validInitialDownPayment(raw) ? fromCents(toCents(raw)) : null;
+    }
+
+    function resetDownPaymentFields() {
+        const amount = document.getElementById("field-down-payment");
+        const method = document.getElementById("field-down-payment-method");
+        if (amount) amount.value = "";
+        if (method) method.value = "";
+    }
+
+    function applyEditorRoleVisibility() {
+        const costLabel = document.querySelector('label[for="field-cost"]');
+        if (costLabel) costLabel.hidden = isOwner !== true;
+        const costInput = document.getElementById("field-cost");
+        if (costInput) costInput.value = isOwner === true ? costInput.value : "";
+        const editing = editingOrder !== null;
+        ["label-down-payment", "label-down-payment-method"].forEach(function (id) {
+            const label = document.getElementById(id);
+            if (label) label.hidden = editing;
+        });
+        ["field-down-payment", "field-down-payment-method"].forEach(function (id) {
+            const field = document.getElementById(id);
+            if (field) field.disabled = editing;
+        });
+        const method = document.getElementById("field-down-payment-method");
+        if (method) {
+            const amount = document.getElementById("field-down-payment");
+            method.disabled = editing || !amount || amount.value.trim() === "";
+        }
+    }
+
+    function applyRoleNavigation() {
+        if (isOwner === true) return;
+        const paymentsLink = document.querySelector('.nav-link[href="payments.html"]');
+        if (paymentsLink) paymentsLink.hidden = true;
     }
 
     function handleError(error, target) {
@@ -356,6 +406,18 @@ document.addEventListener("DOMContentLoaded", function () {
             const deadline = item.deadlinePriority
                 ? item.deadlinePriority + " (" + item.daysRemaining + " days)"
                 : "Not calculated for this lifecycle/status";
+            // Production costs, labor rates, cost snapshots, and estimated
+            // profit are Owner-only and are absent from Employee responses.
+            const ownerLines = isOwner === true ? [
+                "Shorts cost snapshot: " + money(item.shortsCost),
+                "Upper jersey cost snapshot: " + money(item.upperJerseyCost),
+                "Cutting labor rate snapshot: " + money(item.cuttingLaborRate),
+                "Heat pressing labor rate snapshot: " + money(item.heatPressingLaborRate),
+                "Printing labor rate snapshot: " + money(item.printingLaborRate),
+                "Unit production cost: " + money(item.unitProductionCost),
+                "Estimated production cost: " + money(item.estimatedProductionCost),
+                "Estimated profit: " + money(item.estimatedProfit)
+            ] : [];
             const lines = [
                 "Order: " + item.id,
                 "Customer: " + item.customerName + (item.customerPhone ? " — " + item.customerPhone : ""),
@@ -364,20 +426,13 @@ document.addEventListener("DOMContentLoaded", function () {
                 "Design: " + (item.design || ""),
                 "Sizes: " + (item.sizes || ""),
                 "Quantity: " + item.quantity + " configured units",
-                "Unit selling price: " + money(item.unitSellingPrice),
-                "Shorts cost snapshot: " + money(item.shortsCost),
-                "Upper jersey cost snapshot: " + money(item.upperJerseyCost),
-                "Cutting labor rate snapshot: " + money(item.cuttingLaborRate),
-                "Heat pressing labor rate snapshot: " + money(item.heatPressingLaborRate),
-                "Printing labor rate snapshot: " + money(item.printingLaborRate),
-                "Unit production cost: " + money(item.unitProductionCost),
+                "Unit selling price: " + money(item.unitSellingPrice)
+            ].concat(ownerLines, [
                 "Gross amount: " + money(item.grossAmount),
                 "Discount type: " + item.discountType,
                 "Discount value: " + item.discountValue,
                 "Discount amount: " + money(item.discountAmount),
                 "Total amount: " + money(item.totalAmount),
-                "Estimated production cost: " + money(item.estimatedProductionCost),
-                "Estimated profit: " + money(item.estimatedProfit),
                 "Down payment recorded: " + money(item.downPayment),
                 "Total payments received: " + money(item.paymentsReceived),
                 "Remaining balance: " + money(item.remainingBalance),
@@ -388,7 +443,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 "Deadline: " + deadline,
                 "Lifecycle: " + item.lifecycle,
                 "Notes: " + (item.notes || "")
-            ];
+            ]);
 
             container.replaceChildren();
             lines.forEach(function (line) {
@@ -426,9 +481,13 @@ document.addEventListener("DOMContentLoaded", function () {
     function updateFinancialDisplay(record) {
         const product = record ? null : selectedProduct(form.elements.productId.value);
         const price = record ? record.unitSellingPrice : product ? product.sellingPrice : "0.00";
-        const cost = record ? record.unitProductionCost : product ? product.unitCost : "0.00";
+        const cost = isOwner === true
+            ? (record ? record.unitProductionCost : product ? product.unitCost : "0.00")
+            : "0.00";
         document.getElementById("field-price").value = price;
-        document.getElementById("field-cost").value = cost;
+        const costInput = document.getElementById("field-cost");
+        if (costInput) costInput.value = cost;
+        applyEditorRoleVisibility();
         updatePreview();
     }
 
@@ -445,6 +504,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function updatePreview() {
+        applyEditorRoleVisibility();
         const quantity = form.elements.quantity.value;
         const preview = document.getElementById("order-preview");
         if (!/^[1-9]\d*$/.test(quantity)) {
@@ -452,20 +512,54 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
         const price = document.getElementById("field-price").value || "0.00";
-        const cost = document.getElementById("field-cost").value || "0.00";
         const gross = multiplyMoney(price, quantity);
-        const production = multiplyMoney(cost, quantity);
         const discount = discountFromGross(
             gross,
             editingOrder ? editingOrder.discountType : "NONE",
             editingOrder ? editingOrder.discountValue : "0.00"
         );
         const total = subtractMoney(gross, discount);
-        preview.textContent = "Gross sales: " + money(gross) +
-            " | Discount: " + money(discount) +
-            " | Total sales: " + money(total) +
-            " | Production cost: " + money(production) +
-            " | Estimated profit: " + money(subtractMoney(total, production));
+        const parts = [
+            "Gross sales: " + money(gross),
+            "Discount: " + money(discount),
+            "Total sales: " + money(total)
+        ];
+
+        // Production cost and estimated profit are Owner-only. Unknown roles
+        // are treated as restricted, matching the API's fail-closed rule.
+        if (isOwner === true) {
+            const cost = document.getElementById("field-cost").value || "0.00";
+            const production = multiplyMoney(cost, quantity);
+            parts.push("Production cost: " + money(production));
+            parts.push("Estimated profit: " + money(subtractMoney(total, production)));
+        }
+
+        if (editingOrder) {
+            // Saved values are authoritative. Remaining balance includes all
+            // recorded payments, not just the initial down payment.
+            parts.push("Saved total: " + money(editingOrder.totalAmount));
+            parts.push("Payments received: " + money(editingOrder.paymentsReceived));
+            parts.push("Saved remaining balance: " + money(editingOrder.remainingBalance));
+            if (String(editingOrder.quantity) !== quantity) {
+                parts.push("Proposed quantity: " + quantity +
+                    " — totals and balances are recalculated by the server and " +
+                    "cannot fall below recorded payments.");
+            }
+        } else {
+            const raw = document.getElementById("field-down-payment").value.trim();
+            const down = initialDownPaymentValue() || "0.00";
+            if (raw !== "" && !validInitialDownPayment(raw)) {
+                parts.push("Invalid down payment: enter a positive amount with no more than two decimal places.");
+            } else if (compareMoney(down, "0.00") > 0) {
+                parts.push("Down payment: " + money(down));
+            }
+            if (compareMoney(down, "0.00") > 0 && compareMoney(down, total) > 0) {
+                parts.push("Down payment cannot exceed the total order amount.");
+            }
+            const balance = compareMoney(down, total) > 0 ? "0.00" : subtractMoney(total, down);
+            parts.push("Remaining balance: " + money(balance));
+        }
+        preview.textContent = parts.join(" | ");
     }
 
     function validAdjustmentMoney(value) {
@@ -498,11 +592,13 @@ document.addEventListener("DOMContentLoaded", function () {
         if (compareMoney(total, "0.00") < 0) {
             throw new Error("The proposed total cannot be negative.");
         }
-        const profit = subtractMoney(total, record.estimatedProductionCost);
+        const profit = isOwner === true
+            ? subtractMoney(total, record.estimatedProductionCost)
+            : null;
         const changed = compareMoney(gross, record.grossAmount) !== 0 ||
             compareMoney(discount, record.discountAmount) !== 0 ||
             compareMoney(total, record.totalAmount) !== 0 ||
-            compareMoney(profit, record.estimatedProfit) !== 0;
+            (isOwner === true && compareMoney(profit, record.estimatedProfit) !== 0);
         if (!changed) {
             throw new Error("The proposal must produce an actual financial change.");
         }
@@ -534,17 +630,21 @@ document.addEventListener("DOMContentLoaded", function () {
                 " | Gross: " + money(priceRequestOrder.grossAmount) +
                 " | Discount: " + discountSummary(priceRequestOrder.discountType,
                     priceRequestOrder.discountValue, priceRequestOrder.discountAmount) +
-                " | Total: " + money(priceRequestOrder.totalAmount) +
-                " | Production cost: " + money(priceRequestOrder.estimatedProductionCost) +
-                " | Estimated profit: " + money(priceRequestOrder.estimatedProfit);
+                " | Total: " + money(priceRequestOrder.totalAmount);
             const next = document.createElement("span");
             next.textContent = "Proposed — Unit price: " + money(proposed.unitPrice) +
                 " | Gross: " + money(proposed.gross) +
                 " | Discount: " + discountSummary(proposed.discountType,
                     proposed.discountValue, proposed.discount) +
-                " | Total: " + money(proposed.total) +
-                " | Production cost: " + money(priceRequestOrder.estimatedProductionCost) +
-                " | Estimated profit: " + money(proposed.profit);
+                " | Total: " + money(proposed.total);
+            if (isOwner === true) {
+                current.textContent += " | Production cost: " +
+                    money(priceRequestOrder.estimatedProductionCost) +
+                    " | Estimated profit: " + money(priceRequestOrder.estimatedProfit);
+                next.textContent += " | Production cost: " +
+                    money(priceRequestOrder.estimatedProductionCost) +
+                    " | Estimated profit: " + money(proposed.profit);
+            }
             preview.appendChild(current);
             preview.appendChild(document.createElement("br"));
             preview.appendChild(next);
@@ -665,10 +765,9 @@ document.addEventListener("DOMContentLoaded", function () {
         const content = priceDetailsContent;
         content.replaceChildren();
 
-        const originalEstimatedProfit = subtractMoney(
-            request.originalTotalAmount,
-            request.originalEstimatedProductionCost
-        );
+        const originalEstimatedProfit = isOwner === true
+            ? subtractMoney(request.originalTotalAmount, request.originalEstimatedProductionCost)
+            : null;
 
         const requestInfo = document.createElement("div");
         requestInfo.className = "price-review-request";
@@ -710,8 +809,10 @@ document.addEventListener("DOMContentLoaded", function () {
         addComparisonRow(originalColumn, "Discount", discountSummary(request.originalDiscountType,
             request.originalDiscountValue, request.originalDiscountAmount));
         addComparisonRow(originalColumn, "Total sales", money(request.originalTotalAmount));
-        addComparisonRow(originalColumn, "Production cost", money(request.originalEstimatedProductionCost));
-        addComparisonRow(originalColumn, "Estimated profit", money(originalEstimatedProfit));
+        if (isOwner === true) {
+            addComparisonRow(originalColumn, "Production cost", money(request.originalEstimatedProductionCost));
+            addComparisonRow(originalColumn, "Estimated profit", money(originalEstimatedProfit));
+        }
 
         const proposedColumn = document.createElement("div");
         proposedColumn.className = "price-review-column";
@@ -723,20 +824,27 @@ document.addEventListener("DOMContentLoaded", function () {
         addComparisonRow(proposedColumn, "Discount", discountSummary(request.proposedDiscountType,
             request.proposedDiscountValue, request.proposedDiscountAmount));
         addComparisonRow(proposedColumn, "Total sales", money(request.proposedTotalAmount));
-        addComparisonRow(proposedColumn, "Production cost", money(request.proposedEstimatedProductionCost));
-        addComparisonRow(proposedColumn, "Estimated profit", money(request.proposedEstimatedProfit));
+        if (isOwner === true) {
+            addComparisonRow(proposedColumn, "Production cost", money(request.proposedEstimatedProductionCost));
+            addComparisonRow(proposedColumn, "Estimated profit", money(request.proposedEstimatedProfit));
+        }
 
         comparison.append(originalColumn, proposedColumn);
         content.appendChild(comparison);
 
-        const difference = document.createElement("p");
-        difference.className = "price-review-difference";
-        const differenceLabel = document.createElement("span");
-        differenceLabel.textContent = "Estimated Profit Difference (Proposed − Original): ";
-        const differenceValue = document.createElement("strong");
-        differenceValue.textContent = money(subtractMoney(request.proposedEstimatedProfit, originalEstimatedProfit));
-        difference.append(differenceLabel, differenceValue);
-        content.appendChild(difference);
+        if (isOwner === true) {
+            const difference = document.createElement("p");
+            difference.className = "price-review-difference";
+            const differenceLabel = document.createElement("span");
+            differenceLabel.textContent = "Estimated Profit Difference (Proposed − Original): ";
+            const differenceValue = document.createElement("strong");
+            differenceValue.textContent = money(subtractMoney(
+                request.proposedEstimatedProfit,
+                originalEstimatedProfit
+            ));
+            difference.append(differenceLabel, differenceValue);
+            content.appendChild(difference);
+        }
 
         const reviewInfo = document.createElement("div");
         reviewInfo.className = "price-review-request";
@@ -831,6 +939,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         form.reset();
+        resetDownPaymentFields();
         formError.textContent = "";
         editingOrder = item || null;
         document.getElementById("dialog-title").textContent = item ? "Edit Record" : "Add Record";
@@ -913,11 +1022,36 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
+        const creating = !form.elements.id.value;
+        let downPayment = null;
+        let downPaymentMethod = null;
+        if (creating) {
+            const raw = document.getElementById("field-down-payment").value.trim();
+            if (raw !== "") {
+                if (!validInitialDownPayment(raw)) {
+                    formError.textContent =
+                        "Enter a positive down payment with no more than two decimal places.";
+                    return;
+                }
+                downPayment = fromCents(toCents(raw));
+                downPaymentMethod = document.getElementById("field-down-payment-method").value.trim();
+                if (!PAYMENT_METHODS.includes(downPaymentMethod)) {
+                    formError.textContent = "Select a valid payment method.";
+                    return;
+                }
+                const price = document.getElementById("field-price").value || "0.00";
+                if (compareMoney(downPayment, multiplyMoney(price, quantity)) > 0) {
+                    formError.textContent = "Down payment cannot exceed the total order amount.";
+                    return;
+                }
+            }
+        }
+
         mutationPending = true;
         saveButton.disabled = true;
         formError.textContent = "";
         try {
-            await DanpotchAuth.request("api/orders/save.php", "POST", {
+            const payload = {
                 id: form.elements.id.value,
                 customerId: form.elements.customerId.value,
                 productId: form.elements.productId.value,
@@ -928,9 +1062,20 @@ document.addEventListener("DOMContentLoaded", function () {
                 date: form.elements.date.value,
                 due: form.elements.due.value,
                 notes: form.elements.notes.value
-            });
+            };
+            if (downPayment !== null) {
+                payload.downPayment = downPayment;
+                payload.downPaymentMethod = downPaymentMethod;
+            }
+            const data = await DanpotchAuth.request("api/orders/save.php", "POST", payload);
             editor.close();
-            notify("Record saved successfully.");
+            const saved = data && data.order ? data.order : null;
+            notify(saved
+                ? "Record saved successfully. Down payment: " + money(saved.downPayment) +
+                    " · Payments received: " + money(saved.paymentsReceived) +
+                    " · Remaining balance: " + money(saved.remainingBalance) +
+                    " (" + saved.paymentStatus + ")."
+                : "Record saved successfully.");
             await refresh();
         } catch (error) {
             handleError(error, editor.open ? formError : null);
@@ -996,6 +1141,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
     editor.addEventListener("close", function () {
         editingOrder = null;
+        resetDownPaymentFields();
     });
     document.getElementById("close-detail").addEventListener("click", function () {
         detail.close();
@@ -1057,6 +1203,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
             isOwner = session.user.role === "Owner";
             isEmployee = session.user.role === "Employee";
+            setSelect(
+                document.getElementById("field-down-payment-method"),
+                [{ value: "", label: "Select payment method" }].concat(
+                    PAYMENT_METHODS.map(function (method) {
+                        return { value: method, label: method };
+                    })
+                ),
+                ""
+            );
+            applyRoleNavigation();
             renderPriceAdjustmentRequests();
             document.querySelector(".user-role").textContent =
                 session.user.username + " · " + session.user.role;

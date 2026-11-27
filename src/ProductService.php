@@ -24,21 +24,53 @@ final class ProductService
         'printingLaborRate' => 'printing_labor_rate',
     ];
 
+    /**
+     * Production costs, labor rates, and per-unit profit are Owner-only.
+     * Every other viewer receives a restricted view, so an unknown or missing
+     * role can never widen access.
+     *
+     * @var array<int, string>
+     */
+    private const RESTRICTED_PRODUCT_FIELDS = [
+        'shortsCost',
+        'upperJerseyCost',
+        'cuttingLaborRate',
+        'heatPressingLaborRate',
+        'printingLaborRate',
+        'unitCost',
+        'profitPerUnit',
+    ];
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    private static function forViewer(array $record, string $role): array
+    {
+        if ($role !== 'Owner') {
+            foreach (self::RESTRICTED_PRODUCT_FIELDS as $field) {
+                unset($record[$field]);
+            }
+        }
+
+        return $record;
+    }
+
     /** @return array<int, array<string, mixed>> */
-    public static function all(): array
+    public static function all(string $role): array
     {
         $statement = Database::connection()->query(
             self::productSelect() . ' ORDER BY p.created_at, p.id'
         );
 
         return array_map(
-            static fn (array $record): array => self::hydrate($record),
+            static fn (array $record): array => self::hydrate($record, $role),
             $statement->fetchAll()
         );
     }
 
     /** @return array<string, mixed> */
-    public static function find(mixed $id): array
+    public static function find(mixed $id, string $role): array
     {
         $id = self::validateId($id);
         $record = self::findRecord(Database::connection(), $id);
@@ -46,7 +78,7 @@ final class ProductService
             self::notFound();
         }
 
-        return self::hydrate($record);
+        return self::hydrate($record, $role);
     }
 
     /**
@@ -87,7 +119,7 @@ final class ProductService
                 }
             );
 
-            return ['product' => self::hydrate($product), 'created' => true];
+            return ['product' => self::hydrate($product, (string) $user['role']), 'created' => true];
         }
 
         $product = Database::transaction(
@@ -125,7 +157,7 @@ final class ProductService
             }
         );
 
-        return ['product' => self::hydrate($product), 'created' => false];
+        return ['product' => self::hydrate($product, (string) $user['role']), 'created' => false];
     }
 
     /**
@@ -215,9 +247,9 @@ final class ProductService
      * @param array<string, mixed> $record
      * @return array<string, mixed>
      */
-    private static function hydrate(array $record): array
+    private static function hydrate(array $record, string $role): array
     {
-        return [
+        return self::forViewer([
             'id' => (string) $record['id'],
             'name' => (string) $record['name'],
             'category' => (string) $record['category'],
@@ -232,7 +264,7 @@ final class ProductService
             'isActive' => (bool) $record['is_active'],
             'createdAt' => (string) $record['created_at'],
             'updatedAt' => (string) $record['updated_at'],
-        ];
+        ], $role);
     }
 
     /**

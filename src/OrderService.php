@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+// The order-creation workflow records its optional initial down payment through
+// PaymentService's internal writer. Services are loaded individually by API
+// endpoints, so the dependency is declared here rather than in an endpoint.
+require_once __DIR__ . '/PaymentService.php';
+
 final class OrderServiceException extends RuntimeException
 {
     public function __construct(
@@ -37,6 +42,8 @@ final class OrderService
         'date',
         'due',
         'notes',
+        'downPayment',
+        'downPaymentMethod',
     ];
 
     private const ALLOWED_PRICE_REQUEST_INPUTS = [
@@ -55,8 +62,66 @@ final class OrderService
         'reviewNotes',
     ];
 
+    /**
+     * Master production costs, labor rates, cost snapshots, and estimated
+     * profit are Owner-only. Every other viewer receives a restricted view,
+     * so an unknown or missing role can never widen access.
+     *
+     * @var array<int, string>
+     */
+    private const RESTRICTED_ORDER_FIELDS = [
+        'shortsCost',
+        'upperJerseyCost',
+        'cuttingLaborRate',
+        'heatPressingLaborRate',
+        'printingLaborRate',
+        'unitProductionCost',
+        'estimatedProductionCost',
+        'estimatedProfit',
+    ];
+
+    /** @var array<int, string> */
+    private const RESTRICTED_RAW_ORDER_FIELDS = [
+        'shorts_cost_snapshot',
+        'upper_jersey_cost_snapshot',
+        'cutting_labor_rate_snapshot',
+        'heat_pressing_labor_rate_snapshot',
+        'printing_labor_rate_snapshot',
+        'unit_production_cost',
+        'estimated_production_cost',
+        'estimated_profit',
+    ];
+
+    /** @var array<int, string> */
+    private const RESTRICTED_PRICE_REQUEST_FIELDS = [
+        'originalEstimatedProductionCost',
+        'currentEstimatedProductionCost',
+        'currentEstimatedProfit',
+        'proposedEstimatedProductionCost',
+        'proposedEstimatedProfit',
+    ];
+
+    /**
+     * Remove Owner-only fields from any response that is not explicitly for
+     * an Owner. Unknown roles fail closed.
+     *
+     * @param array<string, mixed> $record
+     * @param array<int, string> $restrictedFields
+     * @return array<string, mixed>
+     */
+    private static function forViewer(array $record, string $role, array $restrictedFields): array
+    {
+        if ($role !== 'Owner') {
+            foreach ($restrictedFields as $field) {
+                unset($record[$field]);
+            }
+        }
+
+        return $record;
+    }
+
     /** @return array<int, array<string, mixed>> */
-    public static function all(mixed $view = 'active'): array
+    public static function all(mixed $view, string $role): array
     {
         if (!is_string($view) || !in_array($view, ['active', 'archived', 'deleted'], true)) {
             self::invalidInput('A valid order view is required.');
@@ -68,13 +133,13 @@ final class OrderService
         $statement->execute(['lifecycle' => $view]);
 
         return array_map(
-            static fn (array $record): array => self::hydrate($record),
+            static fn (array $record): array => self::hydrate($record, $role),
             $statement->fetchAll()
         );
     }
 
     /** @return array<string, mixed> */
-    public static function find(mixed $id): array
+    public static function find(mixed $id, string $role): array
     {
         $id = self::validateId($id);
         $pdo = Database::connection();
@@ -83,7 +148,7 @@ final class OrderService
             self::notFound();
         }
 
-        $order = self::hydrate($record);
+        $order = self::hydrate($record, $role);
         $statement = $pdo->prepare(
             'SELECT h.previous_status, h.new_status, h.changed_by, u.full_name AS changed_by_name, '
             . 'h.notes, h.changed_at FROM order_status_history h '
@@ -119,6 +184,26 @@ final class OrderService
         $id = $creating ? null : self::validateId($rawId);
         $values = self::validateValues($input);
 
+        if (!$creating && (
+            array_key_exists('downPayment', $input)
+            || array_key_exists('downPaymentMethod', $input)
+        )) {
+            self::invalidInput('An initial down payment can only be recorded when creating an order.');
+        }
+
+        $downPayment = null;
+        $downPaymentMethod = null;
+        if ($creating && array_key_exists('downPayment', $input)) {
+            try {
+                $downPayment = PaymentService::normalizeInitialDownPayment($input['downPayment']);
+            } catch (PaymentServiceException $exception) {
+                self::paymentFailure($exception);
+            }
+            if ($downPayment !== null) {
+                $downPaymentMethod = $input['downPaymentMethod'] ?? null;
+            }
+        }
+
         if ($creating) {
             if (!array_key_exists('productId', $input)) {
                 self::invalidInput('Select an active product.');
@@ -126,7 +211,13 @@ final class OrderService
             $productId = self::validateId($input['productId']);
 
             $order = Database::transaction(
-                static function (PDO $pdo) use ($values, $productId, $user): array {
+                static function (PDO $pdo) use (
+                    $values,
+                    $productId,
+                    $user,
+                    $downPayment,
+                    $downPaymentMethod
+                ): array {
                     self::requireCustomer($pdo, $values['customer_id']);
                     $product = self::lockActiveProduct($pdo, $productId);
                     $financials = self::calculateFinancials(
@@ -145,54 +236,81 @@ final class OrderService
                     );
                     $id = self::nextId($pdo);
                     $status = self::defaultStatus($pdo);
+                    // The scope is opened before the order row exists and is
+                    // consumed by the initial payment writer in this same
+                    // request/transaction, proving the payment belongs to this
+                    // creation without a schema column or caller-side flag.
+                    $scopeToken = PaymentService::openInitialDownPaymentScope($pdo, $id);
 
-                    $statement = $pdo->prepare(
-                        'INSERT INTO orders '
-                        . '(id, customer_id, product_id, team, design_description, size_breakdown, quantity, '
-                        . 'unit_selling_price, discount_type, discount_value, discount_amount, gross_amount, '
-                        . 'total_amount, shorts_cost_snapshot, upper_jersey_cost_snapshot, '
-                        . 'cutting_labor_rate_snapshot, heat_pressing_labor_rate_snapshot, '
-                        . 'printing_labor_rate_snapshot, estimated_production_cost, estimated_profit, '
-                        . 'order_date, due_date, notes, order_status, lifecycle, created_by) '
-                        . 'VALUES (:id, :customer_id, :product_id, :team, :design_description, '
-                        . ':size_breakdown, :quantity, :unit_selling_price, :discount_type, '
-                        . ':discount_value, :discount_amount, :gross_amount, :total_amount, '
-                        . ':shorts_cost_snapshot, :upper_jersey_cost_snapshot, '
-                        . ':cutting_labor_rate_snapshot, :heat_pressing_labor_rate_snapshot, '
-                        . ':printing_labor_rate_snapshot, :estimated_production_cost, :estimated_profit, '
-                        . ':order_date, :due_date, :notes, :order_status, :lifecycle, :created_by)'
-                    );
-                    $statement->execute(array_merge(
-                        [
-                            'id' => $id,
-                            'product_id' => $productId,
-                            'unit_selling_price' => (string) $product['selling_price'],
-                            'discount_type' => 'NONE',
-                            'discount_value' => '0.00',
-                            'order_status' => $status,
-                            'lifecycle' => 'active',
-                            'created_by' => $user['id'],
-                        ],
-                        $values,
-                        $financials,
-                        [
-                            'shorts_cost_snapshot' => (string) $product['shorts_cost'],
-                            'upper_jersey_cost_snapshot' => (string) $product['upper_jersey_cost'],
-                            'cutting_labor_rate_snapshot' => (string) $product['cutting_labor_rate'],
-                            'heat_pressing_labor_rate_snapshot' => (string) $product['heat_pressing_labor_rate'],
-                            'printing_labor_rate_snapshot' => (string) $product['printing_labor_rate'],
-                        ]
-                    ));
+                    try {
+                        $statement = $pdo->prepare(
+                            'INSERT INTO orders '
+                            . '(id, customer_id, product_id, team, design_description, size_breakdown, quantity, '
+                            . 'unit_selling_price, discount_type, discount_value, discount_amount, gross_amount, '
+                            . 'total_amount, shorts_cost_snapshot, upper_jersey_cost_snapshot, '
+                            . 'cutting_labor_rate_snapshot, heat_pressing_labor_rate_snapshot, '
+                            . 'printing_labor_rate_snapshot, estimated_production_cost, estimated_profit, '
+                            . 'order_date, due_date, notes, order_status, lifecycle, created_by) '
+                            . 'VALUES (:id, :customer_id, :product_id, :team, :design_description, '
+                            . ':size_breakdown, :quantity, :unit_selling_price, :discount_type, '
+                            . ':discount_value, :discount_amount, :gross_amount, :total_amount, '
+                            . ':shorts_cost_snapshot, :upper_jersey_cost_snapshot, '
+                            . ':cutting_labor_rate_snapshot, :heat_pressing_labor_rate_snapshot, '
+                            . ':printing_labor_rate_snapshot, :estimated_production_cost, :estimated_profit, '
+                            . ':order_date, :due_date, :notes, :order_status, :lifecycle, :created_by)'
+                        );
+                        $statement->execute(array_merge(
+                            [
+                                'id' => $id,
+                                'product_id' => $productId,
+                                'unit_selling_price' => (string) $product['selling_price'],
+                                'discount_type' => 'NONE',
+                                'discount_value' => '0.00',
+                                'order_status' => $status,
+                                'lifecycle' => 'active',
+                                'created_by' => $user['id'],
+                            ],
+                            $values,
+                            $financials,
+                            [
+                                'shorts_cost_snapshot' => (string) $product['shorts_cost'],
+                                'upper_jersey_cost_snapshot' => (string) $product['upper_jersey_cost'],
+                                'cutting_labor_rate_snapshot' => (string) $product['cutting_labor_rate'],
+                                'heat_pressing_labor_rate_snapshot' => (string) $product['heat_pressing_labor_rate'],
+                                'printing_labor_rate_snapshot' => (string) $product['printing_labor_rate'],
+                            ]
+                        ));
 
-                    self::insertStatusHistory($pdo, $id, null, $status, $user, 'Order created.');
-                    $raw = self::rawOrder($pdo, $id, false);
-                    self::audit($pdo, $user, 'order.create', $id, null, $raw);
+                        self::insertStatusHistory($pdo, $id, null, $status, $user, 'Order created.');
+                        $raw = self::rawOrder($pdo, $id, false);
+                        self::audit($pdo, $user, 'order.create', $id, null, $raw);
 
-                    return self::findRecord($pdo, $id);
+                        if ($downPayment !== null) {
+                            try {
+                                PaymentService::recordInitialDownPayment(
+                                    $pdo,
+                                    $scopeToken,
+                                    $id,
+                                    $downPayment,
+                                    $downPaymentMethod,
+                                    $user,
+                                    $values['order_date']
+                                );
+                            } catch (PaymentServiceException $exception) {
+                                self::paymentFailure($exception);
+                            }
+                        }
+
+                        $result = self::findRecord($pdo, $id);
+                    } finally {
+                        PaymentService::closeInitialDownPaymentScope($pdo);
+                    }
+
+                    return $result;
                 }
             );
 
-            return ['order' => self::hydrate($order), 'created' => true];
+            return ['order' => self::hydrate($order, (string) $user['role']), 'created' => true];
         }
 
         $order = Database::transaction(
@@ -250,7 +368,7 @@ final class OrderService
             }
         );
 
-        return ['order' => self::hydrate($order), 'created' => false];
+        return ['order' => self::hydrate($order, (string) $user['role']), 'created' => false];
     }
 
     /**
@@ -280,8 +398,10 @@ final class OrderService
             self::permissionDenied();
         }
 
+        $viewerRole = (string) $role;
+
         return array_map(
-            static fn (array $record): array => self::hydratePriceAdjustment($record),
+            static fn (array $record): array => self::hydratePriceAdjustment($record, $viewerRole),
             $statement->fetchAll()
         );
     }
@@ -431,7 +551,7 @@ final class OrderService
             }
         );
 
-        return self::hydratePriceAdjustment($request);
+        return self::hydratePriceAdjustment($request, (string) $user['role']);
     }
 
     /**
@@ -570,8 +690,8 @@ final class OrderService
         );
 
         return [
-            'request' => self::hydratePriceAdjustment($result['request']),
-            'order' => self::hydrate($result['order']),
+            'request' => self::hydratePriceAdjustment($result['request'], (string) $user['role']),
+            'order' => self::hydrate($result['order'], (string) $user['role']),
         ];
     }
 
@@ -598,7 +718,11 @@ final class OrderService
                     self::conflict('ORDER_NOT_ACTIVE', 'Restore the order before changing its status.');
                 }
                 if ($oldRecord['order_status'] === $status) {
-                    return self::findRecord($pdo, $id);
+                    return self::forViewer(
+                        self::findRecord($pdo, $id),
+                        (string) $user['role'],
+                        self::RESTRICTED_RAW_ORDER_FIELDS
+                    );
                 }
 
                 $statement = $pdo->prepare('UPDATE orders SET order_status = :status WHERE id = :id');
@@ -614,7 +738,11 @@ final class OrderService
                 $newRecord = self::rawOrder($pdo, $id, false);
                 self::audit($pdo, $user, 'order.status.update', $id, $oldRecord, $newRecord);
 
-                return self::findRecord($pdo, $id);
+                return self::forViewer(
+                    self::findRecord($pdo, $id),
+                    (string) $user['role'],
+                    self::RESTRICTED_RAW_ORDER_FIELDS
+                );
             }
         );
     }
@@ -673,7 +801,11 @@ final class OrderService
                 $newRecord = self::rawOrder($pdo, $id, false);
                 self::audit($pdo, $user, 'order.' . $action, $id, $oldRecord, $newRecord);
 
-                return self::findRecord($pdo, $id);
+                return self::forViewer(
+                    self::findRecord($pdo, $id),
+                    (string) $user['role'],
+                    self::RESTRICTED_RAW_ORDER_FIELDS
+                );
             }
         );
     }
@@ -773,9 +905,9 @@ final class OrderService
      * @param array<string, mixed> $record
      * @return array<string, mixed>
      */
-    private static function hydratePriceAdjustment(array $record): array
+    private static function hydratePriceAdjustment(array $record, string $role): array
     {
-        return [
+        return self::forViewer([
             'id' => (string) $record['id'],
             'orderId' => (string) $record['order_id'],
             'requestedBy' => (string) $record['requested_by'],
@@ -814,7 +946,7 @@ final class OrderService
             'reviewNotes' => $record['review_notes'] === null ? null : (string) $record['review_notes'],
             'createdAt' => (string) $record['created_at'],
             'updatedAt' => (string) $record['updated_at'],
-        ];
+        ], $role, self::RESTRICTED_PRICE_REQUEST_FIELDS);
     }
 
     /** @return array<string, string> */
@@ -893,9 +1025,9 @@ final class OrderService
      * @param array<string, mixed> $record
      * @return array<string, mixed>
      */
-    private static function hydrate(array $record): array
+    private static function hydrate(array $record, string $role): array
     {
-        return [
+        return self::forViewer([
             'id' => (string) $record['id'],
             'customerId' => (string) $record['customer_id'],
             'customerName' => (string) $record['customer_name'],
@@ -937,7 +1069,7 @@ final class OrderService
             'createdBy' => $record['created_by'] === null ? null : (string) $record['created_by'],
             'createdAt' => (string) $record['created_at'],
             'updatedAt' => (string) $record['updated_at'],
-        ];
+        ], $role, self::RESTRICTED_ORDER_FIELDS);
     }
 
     /**
@@ -1344,6 +1476,20 @@ final class OrderService
         }
 
         return $agent === '' ? null : $agent;
+    }
+
+    /**
+     * Translate a payment-domain failure into the order API's exception type so
+     * the existing Orders endpoints keep returning the correct HTTP status and
+     * a safe message without exposing SQL or internal details.
+     */
+    private static function paymentFailure(PaymentServiceException $exception): never
+    {
+        throw new OrderServiceException(
+            $exception->errorCode,
+            $exception->safeMessage,
+            $exception->httpStatus
+        );
     }
 
     private static function invalidInput(string $message): never

@@ -1,10 +1,16 @@
 .table-wrap {
     width: 100%;
+    max-width: 100%;
     overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
 }
 
+/* Size tables to their content and let .table-wrap own horizontal overflow.
+   A fixed 100% width forced wide tables to compress their columns instead. */
 table {
-    width: 100%;
+    width: max-content;
+    min-width: 100%;
     border-collapse: collapse;
     text-align: left;
     white-space: nowrap;
@@ -29,10 +35,12 @@ tbody tr:hover {
 td button {
     padding: 5px 8px;
     margin-right: 5px;
+    white-space: nowrap;
 }
 
 .price-adjustment-table {
     font-size: 13px;
+    min-width: 1180px;
 }
 
 .price-adjustment-table th,
@@ -41,13 +49,17 @@ td button {
     vertical-align: top;
 }
 
+/* Reason and review notes need a readable minimum width. `overflow-wrap:
+   anywhere` collapsed these columns to one character per line at narrow widths. */
 .price-adjustment-table th:nth-child(6),
 .price-adjustment-table td:nth-child(6),
 .price-adjustment-table th:nth-child(9),
 .price-adjustment-table td:nth-child(9) {
     white-space: normal;
-    max-width: 240px;
-    overflow-wrap: anywhere;
+    min-width: 220px;
+    max-width: 320px;
+    overflow-wrap: break-word;
+    word-break: normal;
 }
 
 .table-wrap a {
