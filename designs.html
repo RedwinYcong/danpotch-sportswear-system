@@ -10,9 +10,9 @@
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/forms.css">
     <link rel="stylesheet" href="css/tables.css">
-    <script src="js/storage.js" defer></script>
+    <script src="js/auth-api.js" defer></script>
+    <script src="js/auth-ui.js" defer></script>
     <script src="js/main.js" defer></script>
-    <script src="js/crud-helper.js" defer></script>
     <script src="js/designs.js" defer></script>
 </head>
 
@@ -87,7 +87,8 @@
                         <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" />
                     </svg><span>Settings</span></a>
             </nav>
-            <div class="sidebar-foot">Internal Operations · Demo</div>
+            <button class="sidebar-signout" type="button"><svg class="sidebar-signout-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Sign Out</span></button>
+            <div class="sidebar-foot">Internal Operations</div>
         </aside>
         <div class="workspace">
             <header class="topbar">
@@ -96,14 +97,13 @@
                     <p class="breadcrumb">Management / Jersey Designs</p>
                     <h1>Jersey Designs</h1>
                 </div>
-                <span class="user-role">Owner · Demo Mode</span>
+                <span class="user-role" id="user-role" hidden>Loading…</span>
             </header>
             <main class="main-content">
                 <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
-                <div class="toolbar"><input id="search" type="search" placeholder="Search jersey designs"
-                        aria-label="Search records"><button class="primary" id="add-button" type="button">Add
-                        Record</button></div>
-                <section class="panel">
+                <div class="toolbar" id="orders-toolbar" hidden><input id="search" type="search" placeholder="Search jersey line-ups"
+                        aria-label="Search orders"><button class="primary" id="add-button" type="button">Manage Lineup</button></div>
+                <section class="panel" id="orders-panel" hidden>
                     <div class="table-wrap">
                         <table>
                             <thead>
@@ -121,38 +121,11 @@
                     </div>
                     <p id="empty-state" class="empty" hidden>No records found.</p>
                 </section>
-                <dialog id="editor">
-                    <form id="record-form">
-                        <div class="dialog-heading">
-                            <h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog">Close</button>
-                        </div><input name="id" type="hidden">
-                        <div class="form-grid"><label>Order <select name="orderId" id="entry-order"
-                                    required></select></label><label>Printed Name <input name="playerName" required
-                                    maxlength="60"></label><label>Jersey Number <input name="number" required
-                                    maxlength="4"></label><label>Size <select name="size">
-                                    <option>XS</option>
-                                    <option>S</option>
-                                    <option selected>M</option>
-                                    <option>L</option>
-                                    <option>XL</option>
-                                    <option>2XL</option>
-                                    <option>3XL</option>
-                                </select></label><label>
-                                Approval
-                                <select name="approval" disabled>
-                                    <option>Pending</option>
-                                    <option>Verified</option>
-                                    <option>Approved for Printing</option>
-                                </select>
-                            </label></div>
-                        <p id="form-error" class="error" role="alert"></p>
-                        <div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button
-                                class="primary" type="submit">Save Record</button></div>
-                    </form>
-                </dialog>
+                <dialog id="editor"></dialog>
             </main>
         </div>
     </div>
+    <section id="lineup-sheet" class="lineup-sheet" hidden></section>
 </body>
 
 </html>

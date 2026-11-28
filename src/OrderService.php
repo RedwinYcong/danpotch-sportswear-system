@@ -6,6 +6,7 @@ declare(strict_types=1);
 // PaymentService's internal writer. Services are loaded individually by API
 // endpoints, so the dependency is declared here rather than in an endpoint.
 require_once __DIR__ . '/PaymentService.php';
+require_once __DIR__ . '/LineupService.php';
 
 final class OrderServiceException extends RuntimeException
 {
@@ -322,6 +323,18 @@ final class OrderService
                 if ($oldRecord['lifecycle'] !== 'active') {
                     self::conflict('ORDER_NOT_ACTIVE', 'Restore the order before editing it.');
                 }
+
+                // These fields are printed on the line-up sheet or covered by
+                // its design attestation. Compare normalized incoming values
+                // with the locked row so unrelated edits and no-op edits do
+                // not invalidate an approved review.
+                $lineupRelevantChange =
+                    (string) $values['customer_id'] !== (string) $oldRecord['customer_id']
+                    || ($values['team'] ?? null) !== ($oldRecord['team'] ?? null)
+                    || ($values['design_description'] ?? null) !== ($oldRecord['design_description'] ?? null)
+                    || ($values['size_breakdown'] ?? null) !== ($oldRecord['size_breakdown'] ?? null)
+                    || $values['quantity'] !== (int) $oldRecord['quantity'];
+
                 if (array_key_exists('productId', $input)) {
                     $suppliedProductId = self::validateId($input['productId']);
                     if ($suppliedProductId !== $oldRecord['product_id']) {
@@ -363,6 +376,10 @@ final class OrderService
                 $statement->execute(array_merge($values, $financials, ['id' => $id]));
                 $newRecord = self::rawOrder($pdo, $id, false);
                 self::audit($pdo, $user, 'order.update', $id, $oldRecord, $newRecord);
+
+                if ($lineupRelevantChange) {
+                    LineupService::resetReviewForOrderChange($pdo, $id, $user);
+                }
 
                 return self::findRecord($pdo, $id);
             }

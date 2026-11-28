@@ -60,6 +60,15 @@ button.primary:hover {
     background: var(--navy);
 }
 
+/* Jersey Designs editor: disabled controls must remain visibly inactive. */
+#editor button:disabled,
+#editor button:disabled:hover {
+    background: var(--border);
+    border-color: var(--border);
+    color: var(--muted);
+    cursor: not-allowed;
+}
+
 button.danger {
     color: var(--red);
     border-color: var(--red);
@@ -180,6 +189,75 @@ h2 {
 
     .panel {
         border: none;
+    }
+}
+
+/* Customer confirmation sheet only. Reports and other pages keep their
+   existing print behavior; no global @page rule is introduced. */
+@media print {
+    body.printing-sheet .app-shell {
+        display: none !important;
+    }
+
+    body.printing-sheet .lineup-sheet {
+        display: block !important;
+        color: #000;
+        background: #fff;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 11pt;
+    }
+
+    body.printing-sheet .lineup-sheet h1 {
+        font-size: 17pt;
+        margin: 0 0 2mm;
+    }
+
+    body.printing-sheet .lineup-sheet h2 {
+        font-size: 13pt;
+        margin: 6mm 0 2mm;
+    }
+
+    body.printing-sheet .lineup-sheet .sheet-meta p {
+        margin: 1mm 0;
+    }
+
+    body.printing-sheet .lineup-sheet table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 3mm;
+    }
+
+    body.printing-sheet .lineup-sheet th,
+    body.printing-sheet .lineup-sheet td {
+        border: 1px solid #000;
+        padding: 2mm 3mm;
+        text-align: left;
+        vertical-align: top;
+    }
+
+    body.printing-sheet .lineup-sheet thead {
+        display: table-header-group;
+    }
+
+    body.printing-sheet .lineup-sheet tr {
+        break-inside: avoid;
+    }
+
+    body.printing-sheet .lineup-sheet .sheet-wrap {
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    body.printing-sheet .lineup-sheet .sheet-signatures {
+        margin-top: 10mm;
+        break-inside: avoid;
+    }
+
+    body.printing-sheet .lineup-sheet .signature-line {
+        margin-top: 12mm;
+        padding-top: 2mm;
+        border-top: 1px solid #000;
+        max-width: 85mm;
     }
 }
 
