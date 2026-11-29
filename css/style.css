@@ -164,6 +164,30 @@ h2 {
     background: #e7f4eb;
 }
 
+/* Production task and labor panels (functional layout only). */
+.prod-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+.prod-task, .prod-summary {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px;
+}
+
+.prod-task h3, .prod-summary h3 {
+    margin-top: 0;
+}
+
+.prod-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+}
+
 @media (max-width: 800px) {
     .main-content {
         padding: 16px;

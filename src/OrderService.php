@@ -7,6 +7,7 @@ declare(strict_types=1);
 // endpoints, so the dependency is declared here rather than in an endpoint.
 require_once __DIR__ . '/PaymentService.php';
 require_once __DIR__ . '/LineupService.php';
+require_once __DIR__ . '/ProductionService.php';
 
 final class OrderServiceException extends RuntimeException
 {
@@ -25,6 +26,24 @@ final class OrderService
         'Pending',
         'Design Preparation',
         'Design Approved',
+        'In Production',
+        'Quality Checking',
+        'Ready for Pickup',
+        'Completed',
+    ];
+
+    /** The only permitted order-status transitions: immediate next step. */
+    private const STATUS_FLOW = [
+        'Pending' => 'Design Preparation',
+        'Design Preparation' => 'Design Approved',
+        'Design Approved' => 'In Production',
+        'In Production' => 'Quality Checking',
+        'Quality Checking' => 'Ready for Pickup',
+        'Ready for Pickup' => 'Completed',
+    ];
+
+    /** @var array<int, string> */
+    private const PRODUCTION_AND_LATER_STATUSES = [
         'In Production',
         'Quality Checking',
         'Ready for Pickup',
@@ -323,6 +342,7 @@ final class OrderService
                 if ($oldRecord['lifecycle'] !== 'active') {
                     self::conflict('ORDER_NOT_ACTIVE', 'Restore the order before editing it.');
                 }
+                self::assertProductionFieldsEditable($oldRecord, $values, $input);
 
                 // These fields are printed on the line-up sheet or covered by
                 // its design attestation. Compare normalized incoming values
@@ -727,14 +747,16 @@ final class OrderService
 
         return Database::transaction(
             static function (PDO $pdo) use ($id, $status, $user): array {
+                // Parent order is the first and only serialization lock for
+                // every transition prerequisite below.
                 $oldRecord = self::rawOrder($pdo, $id, true);
                 if ($oldRecord === null) {
                     self::notFound();
                 }
-                if ($oldRecord['lifecycle'] !== 'active') {
-                    self::conflict('ORDER_NOT_ACTIVE', 'Restore the order before changing its status.');
-                }
-                if ($oldRecord['order_status'] === $status) {
+
+                $current = (string) $oldRecord['order_status'];
+                if ($current === $status) {
+                    // Harmless retry: no history, audit, or production write.
                     return self::forViewer(
                         self::findRecord($pdo, $id),
                         (string) $user['role'],
@@ -742,12 +764,55 @@ final class OrderService
                     );
                 }
 
+                if ($oldRecord['lifecycle'] !== 'active') {
+                    self::conflict('ORDER_NOT_ACTIVE', 'Restore the order before changing its status.');
+                }
+                if ($current === 'Completed') {
+                    self::conflict('ORDER_COMPLETED', 'Completed orders cannot change status.');
+                }
+                if (self::allowedNextStatus($current) !== $status) {
+                    self::conflict(
+                        'INVALID_STATUS_TRANSITION',
+                        'Only the immediate next production status is allowed.'
+                    );
+                }
+
+                // Owner-approved line-up is required before design approval,
+                // and is rechecked atomically on production release.
+                if ($status === 'Design Approved') {
+                    try {
+                        LineupService::assertPrintable($pdo, $id);
+                    } catch (LineupServiceException $exception) {
+                        self::conflict($exception->errorCode, $exception->safeMessage);
+                    }
+                }
+
+                if ($status === 'In Production') {
+                    try {
+                        ProductionService::initializeTasksForRelease($pdo, $id, $user);
+                    } catch (ProductionServiceException $exception) {
+                        self::productionFailure($exception);
+                    }
+                } elseif ($status === 'Quality Checking') {
+                    try {
+                        ProductionService::assertReadyForQualityChecking($pdo, $id, $user);
+                    } catch (ProductionServiceException $exception) {
+                        self::productionFailure($exception);
+                    }
+                } elseif ($status === 'Ready for Pickup' || $status === 'Completed') {
+                    try {
+                        ProductionService::assertReadyForCompletion($pdo, $id, $user);
+                    } catch (ProductionServiceException $exception) {
+                        self::productionFailure($exception);
+                    }
+                }
+
                 $statement = $pdo->prepare('UPDATE orders SET order_status = :status WHERE id = :id');
                 $statement->execute(['status' => $status, 'id' => $id]);
                 self::insertStatusHistory(
                     $pdo,
                     $id,
-                    (string) $oldRecord['order_status'],
+                    $current,
                     $status,
                     $user,
                     null
@@ -1517,12 +1582,73 @@ final class OrderService
         return $leftNegative ? -$comparison : $comparison;
     }
 
+    /**
+     * New orders always start at the beginning of the workflow. A stray or
+     * manually altered settings.default_order_status must never create an
+     * order in an advanced stage and bypass production approval gates.
+     */
     private static function defaultStatus(PDO $pdo): string
     {
-        $statement = $pdo->query('SELECT default_order_status FROM settings WHERE id = 1');
-        $status = $statement->fetchColumn();
+        return 'Pending';
+    }
 
-        return is_string($status) && in_array($status, self::STATUSES, true) ? $status : 'Pending';
+    private static function allowedNextStatus(string $current): ?string
+    {
+        return self::STATUS_FLOW[$current] ?? null;
+    }
+
+    private static function isProductionOrLaterStatus(string $status): bool
+    {
+        return in_array($status, self::PRODUCTION_AND_LATER_STATUSES, true);
+    }
+
+    /**
+     * Production-relevant fields become immutable once an order is released.
+     * Notes and due dates remain editable under the existing lifecycle rules.
+     *
+     * @param array<string, mixed> $old
+     * @param array<string, mixed> $values
+     * @param array<string, mixed> $input
+     */
+    private static function productionFieldsChanged(array $old, array $values, array $input): bool
+    {
+        $productChanged = array_key_exists('productId', $input)
+            && self::validateId($input['productId']) !== (string) $old['product_id'];
+
+        return (string) $values['customer_id'] !== (string) $old['customer_id']
+            || ($values['team'] ?? null) !== ($old['team'] ?? null)
+            || ($values['design_description'] ?? null) !== ($old['design_description'] ?? null)
+            || ($values['size_breakdown'] ?? null) !== ($old['size_breakdown'] ?? null)
+            || $values['quantity'] !== (int) $old['quantity']
+            || $productChanged;
+    }
+
+    /**
+     * @param array<string, mixed> $old
+     * @param array<string, mixed> $values
+     * @param array<string, mixed> $input
+     */
+    private static function assertProductionFieldsEditable(array $old, array $values, array $input): void
+    {
+        if (!self::isProductionOrLaterStatus((string) $old['order_status'])) {
+            return;
+        }
+        if (self::productionFieldsChanged($old, $values, $input)) {
+            self::conflict(
+                'ORDER_PRODUCTION_LOCKED',
+                'Production-relevant order fields cannot change after production release.'
+            );
+        }
+    }
+
+    /** Translate a production failure into the Orders API exception type. */
+    private static function productionFailure(ProductionServiceException $exception): never
+    {
+        throw new OrderServiceException(
+            $exception->errorCode,
+            $exception->safeMessage,
+            $exception->httpStatus
+        );
     }
 
     /** @param array<string, mixed> $user */

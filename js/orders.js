@@ -8,6 +8,20 @@ document.addEventListener("DOMContentLoaded", function () {
         "Ready for Pickup",
         "Completed"
     ];
+    // The backend-authoritative workflow: only the immediate next step may be requested.
+    const NEXT_STATUS = {
+        "Pending": "Design Preparation",
+        "Design Preparation": "Design Approved",
+        "Design Approved": "In Production",
+        "In Production": "Quality Checking",
+        "Quality Checking": "Ready for Pickup",
+        "Ready for Pickup": "Completed"
+    };
+    // Production-relevant order fields become immutable at release. Notes and
+    // deadlines remain editable under the existing lifecycle rules.
+    const PRODUCTION_LOCKED_STATUSES = [
+        "In Production", "Quality Checking", "Ready for Pickup", "Completed"
+    ];
     // Same payment methods used by the dedicated Payments page.
     const PAYMENT_METHODS = ["Cash", "GCash", "Maya", "Bank Transfer"];
     const form = document.getElementById("record-form");
@@ -91,9 +105,7 @@ document.addEventListener("DOMContentLoaded", function () {
     setSelect(filter, [{ value: "", label: "All records" }].concat(
         STATUSES.map(function (status) { return { value: status, label: status }; })
     ));
-    setSelect(document.getElementById("status-value"), STATUSES.map(function (status) {
-        return { value: status, label: status };
-    }));
+    // Status options are populated per order in openStatus() from NEXT_STATUS.
 
     function toCents(value) {
         const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(value === null || value === undefined ? "0" : value));
@@ -1095,6 +1107,35 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
+    function productionLockNote() {
+        let note = document.getElementById("production-lock-note");
+        if (!note) {
+            note = document.createElement("p");
+            note.id = "production-lock-note";
+            note.className = "form-preview";
+            formError.parentNode.insertBefore(note, formError);
+        }
+        return note;
+    }
+
+    function applyProductionFieldLock(item) {
+        const locked = Boolean(item) && PRODUCTION_LOCKED_STATUSES.includes(item.status) &&
+            item.lifecycle === "active";
+        ["customerId", "team", "design", "sizes", "quantity"].forEach(function (name) {
+            const field = form.elements[name];
+            if (field) field.disabled = locked;
+        });
+        const note = productionLockNote();
+        if (locked) {
+            note.textContent = "Production has been released for this order. Customer, product, " +
+                "quantity, team, design, and size breakdown are frozen. Notes and due date remain editable.";
+            note.hidden = false;
+        } else {
+            note.textContent = "";
+            note.hidden = true;
+        }
+    }
+
     function openEditor(item) {
         if (viewSelect.value !== "active") return;
         if (customers.length === 0) {
@@ -1140,15 +1181,29 @@ document.addEventListener("DOMContentLoaded", function () {
         form.elements.date.value = item ? item.date : localDate();
         form.elements.due.value = item ? item.due : "";
         form.elements.notes.value = item ? item.notes || "" : "";
+        applyProductionFieldLock(item || null);
         updateFinancialDisplay(item || null);
         editor.showModal();
     }
 
     function openStatus(item) {
+        if (item.lifecycle !== "active") {
+            notify("Restore the order before changing its status.");
+            return;
+        }
+        const next = NEXT_STATUS[item.status] || null;
+        const options = [{ value: item.status, label: item.status + " (current)" }];
+        if (next) options.push({ value: next, label: next + " (next step)" });
         statusForm.reset();
         statusError.textContent = "";
         document.getElementById("status-order-id").value = item.id;
-        document.getElementById("status-value").value = item.status;
+        setSelect(document.getElementById("status-value"), options, item.status);
+        statusSaveButton.disabled = next === null;
+        if (next === null) {
+            statusError.textContent = item.status === "Completed"
+                ? "Completed orders cannot change status."
+                : "No further transition is available for this order.";
+        }
         statusDialog.showModal();
     }
 
@@ -1255,7 +1310,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     statusForm.addEventListener("submit", async function (event) {
         event.preventDefault();
-        if (mutationPending) return;
+        if (mutationPending || statusSaveButton.disabled) return;
         mutationPending = true;
         statusSaveButton.disabled = true;
         statusError.textContent = "";

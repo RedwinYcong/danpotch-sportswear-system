@@ -259,8 +259,7 @@ document.addEventListener("DOMContentLoaded", function () {
             || current === null
             || selectedOrderId === null
             || current.order.id !== selectedOrderId
-            || current.summary.confirmationSheetEligible !== true
-            || current.summary.readOnly === true;
+            || current.summary.confirmationSheetEligible !== true;
 
         editor.entries.querySelectorAll("button").forEach(function (button) {
             button.disabled = !allowed;
@@ -492,9 +491,13 @@ document.addEventListener("DOMContentLoaded", function () {
             " | Missing: " + summary.missingCount +
             " | Review: " + status;
         if (summary.readOnly === true) {
+            const released = ["In Production", "Quality Checking", "Ready for Pickup"]
+                .includes(order.status);
             const reason = order.lifecycle !== "active"
                 ? "This order is " + order.lifecycle + " and is read-only."
-                : "This order is completed and is read-only.";
+                : released
+                    ? "This order has been released to production and its line-up is read-only."
+                    : "This order is completed and is read-only.";
             editor.summary.textContent += " | " + reason + " Modifications are unavailable.";
         }
         editor.verificationStatus.textContent = "Review status: " + status;
@@ -1084,7 +1087,6 @@ document.addEventListener("DOMContentLoaded", function () {
             || current === null || selectedOrderId === null
             || current.order.id !== selectedOrderId
             || current.summary.confirmationSheetEligible !== true
-            || current.summary.readOnly === true
         ) {
             return;
         }
@@ -1109,7 +1111,6 @@ document.addEventListener("DOMContentLoaded", function () {
             if (
                 !data || !data.order || data.order.id !== orderId || !data.summary
                 || data.summary.confirmationSheetEligible !== true
-                || data.summary.readOnly === true
             ) {
                 notify("A confirmation sheet is not available for this line-up.");
                 cleanupPrintSheet();

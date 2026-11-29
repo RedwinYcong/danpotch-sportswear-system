@@ -27,6 +27,14 @@ final class LineupService
     private const SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'];
 
     /** @var array<int, string> */
+    private const LOCKED_STATUSES = [
+        'In Production',
+        'Quality Checking',
+        'Ready for Pickup',
+        'Completed',
+    ];
+
+    /** @var array<int, string> */
     private const SAVE_ACTIONS = ['add', 'bulk_add', 'edit', 'delete'];
 
     /** @var array<int, string> */
@@ -654,6 +662,8 @@ final class LineupService
      * lock; the order row is re-locked idempotently as a safety net. An
      * existing review row is locked before it is read. Orders without a review
      * row are left untouched, and already-reset reviews are not rewritten.
+     * Orders past production release are left untouched as well, so this helper
+     * cannot invalidate an approved line-up on its own.
      * No transaction is started or committed here.
      *
      * @param array<string, mixed> $user
@@ -667,10 +677,19 @@ final class LineupService
             );
         }
 
-        $statement = $pdo->prepare('SELECT id FROM orders WHERE id = :id FOR UPDATE');
+        $statement = $pdo->prepare(
+            'SELECT id, order_status, lifecycle FROM orders WHERE id = :id FOR UPDATE'
+        );
         $statement->execute(['id' => $orderId]);
-        if ($statement->fetchColumn() === false) {
+        $order = $statement->fetch();
+        if (!is_array($order)) {
             self::notFound();
+        }
+        // Defense in depth: even if a caller reaches this helper after release,
+        // an approved line-up must not be reset. The parent order remains the
+        // first lock, and the transaction requirement above is unchanged.
+        if ($order['lifecycle'] !== 'active' || self::isLockedStatus((string) $order['order_status'])) {
+            return;
         }
 
         $old = self::reviewRow($pdo, $orderId, true);
@@ -842,7 +861,15 @@ final class LineupService
         $quantity = (int) $order['quantity'];
         $count = count($entries);
         $validationErrors = self::lineupErrors($entries, $quantity);
-        $mutable = $order['lifecycle'] === 'active' && $order['order_status'] !== 'Completed';
+
+        $orderStatus = (string) $order['order_status'];
+        $active = $order['lifecycle'] === 'active';
+        // Editing and validation/approval actions stop at production release,
+        // but an existing approval remains valid and printable after release.
+        // These are deliberately separate concerns: readOnly describes write
+        // permission, while the two eligibility flags describe read/print use.
+        $editable = $active && !self::isLockedStatus($orderStatus);
+        $printableLifecycle = $active && $orderStatus !== 'Completed';
 
         $status = $review === null ? 'Draft' : (string) $review['status'];
         $approved = $status === 'Approved for Printing'
@@ -857,24 +884,29 @@ final class LineupService
             && $review['approved_at'] !== null;
 
         $validCount = $count === $quantity && $validationErrors === [];
-        $printable = $approved && $mutable && $validCount;
+        // This reports an existing valid approval; it is not permission to
+        // perform another approval action. Those actions stay gated by
+        // lockOrder() in save()/review() and by assertPrintable().
+        $productionApproval = $approved && $validCount && $printableLifecycle;
+        $confirmationSheet = $printableLifecycle && $validCount
+            && in_array($status, ['Validated', 'Customer Confirmed', 'Approved for Printing'], true);
 
         return [
             'expectedQuantity' => $quantity,
             'entryCount' => $count,
             'missingCount' => max(0, $quantity - $count),
-            'readOnly' => !$mutable,
+            'readOnly' => !$editable,
             'status' => $status,
             'validationErrors' => $validationErrors,
-            'canValidate' => $mutable && $validCount && in_array($status, ['Draft', 'Validated'], true),
+            'canValidate' => $editable && $validCount && in_array($status, ['Draft', 'Validated'], true),
             // Sheet for external customer confirmation: available once staff
-            // validation exists, before or after confirmation/approval.
-            'confirmationSheetEligible' => $mutable && $validCount
-                && in_array($status, ['Validated', 'Customer Confirmed', 'Approved for Printing'], true),
+            // validation exists, before or after confirmation/approval. It does
+            // not depend on whether the line-up is still editable.
+            'confirmationSheetEligible' => $confirmationSheet,
             // Full approval for production release (not merely sheet printing).
-            'productionApprovalEligible' => $printable,
+            'productionApprovalEligible' => $productionApproval,
             // Backward-compatible alias for production printing eligibility.
-            'printable' => $printable,
+            'printable' => $productionApproval,
         ];
     }
 
@@ -1033,8 +1065,16 @@ final class LineupService
         if ($order['order_status'] === 'Completed') {
             self::conflict('ORDER_COMPLETED', 'Line-ups cannot be changed for completed orders.');
         }
+        if (self::isLockedStatus((string) $order['order_status'])) {
+            self::conflict('LINEUP_LOCKED', 'Line-ups are read-only after production release.');
+        }
 
         return $order;
+    }
+
+    private static function isLockedStatus(string $status): bool
+    {
+        return in_array($status, self::LOCKED_STATUSES, true);
     }
 
     /** @return array<int, array<string, mixed>> */

@@ -9,11 +9,10 @@
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/forms.css">
     <link rel="stylesheet" href="css/tables.css">
-    <script src="js/storage.js" defer></script>
+    <script src="js/auth-api.js" defer></script>
+    <script src="js/auth-ui.js" defer></script>
     <script src="js/main.js" defer></script>
-    <script src="js/crud-helper.js" defer></script>
     <script src="js/production.js" defer></script>
-    <script src="js/production-improvements.js" defer></script>
 </head>
 <body data-page="production">
     <div class="app-shell">
@@ -24,30 +23,99 @@
                 <a class="nav-link" href="orders.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6"/></svg><span>Orders</span></a>
                 <a class="nav-link" href="customers.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M17 6a3 3 0 0 1 0 6M18 16a5 5 0 0 1 3 5"/></svg><span>Customers</span></a>
                 <a class="nav-link" href="designs.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 4 4 3 4-3 5 4-3 4-2-1v10H8V11l-2 1-3-4z"/><path d="M9 15h6"/></svg><span>Jersey Designs</span></a>
-                <a class="nav-link" href="products.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5zM3 7v10l9 5 9-5V7M12 12v10"/></svg><span>Products & Costs</span></a>
+                <a class="nav-link" href="products.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5zM3 7v10l9 5 9-5V7M12 12v10"/></svg><span>Products &amp; Costs</span></a>
                 <a class="nav-link" href="inventory.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="1"/><path d="M3 11h18M7 3h10v4M10 15h4"/></svg><span>Inventory</span></a>
                 <a class="nav-link active" href="production.html" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6 4V9l6 4V5h6v16zM7 17h2M13 17h2M18 17h1"/></svg><span>Production</span></a>
                 <a class="nav-link" href="payments.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span>Payments</span></a>
                 <a class="nav-link" href="reports.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12M10 20V4M16 20v-9M22 20v-6M2 20h22"/></svg><span>Reports</span></a>
                 <a class="nav-link" href="users.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h5M19.5 5.5v5"/></svg><span>User Management</span></a>
-                <a class="nav-link" href="settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Settings</span></a>
+                <a class="nav-link" href="settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l-2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Settings</span></a>
             </nav>
-            <div class="sidebar-foot">Internal Operations · Demo</div>
+            <div class="sidebar-foot">Internal Operations</div>
         </aside>
         <div class="workspace">
             <header class="topbar">
                 <button id="menu-toggle" class="menu-toggle" aria-label="Toggle menu">☰</button>
                 <div><p class="breadcrumb">Management / Production</p><h1>Production</h1></div>
-                <span class="user-role">Owner · Demo Mode</span>
+                <span class="user-role" id="user-role"></span>
             </header>
             <main class="main-content">
                 <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
-                <div class="toolbar"><input id="search" type="search" placeholder="Search production orders" aria-label="Search production"><select id="filter" aria-label="Filter stage"><option value="">All stages</option></select><button id="add-button" class="primary" type="button">Assign Production</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Team</th><th>Due</th><th>Stage</th><th>Staff</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching records found.</p></section>
-            <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog" class="plain">Close</button></div><input type="hidden" name="id" id="field-id"><div class="form-grid">                        <label for="field-orderId">Order<select id="field-orderId" name="orderId"></select></label>
-                        <label for="field-stage">Production Stage<select id="field-stage" name="stage"></select></label>
-                        <label for="field-staff">Assigned Staff<input id="field-staff" name="staff" type="text" ></label>
-                        <label for="field-notes">Notes<input id="field-notes" name="notes" type="text" ></label></div><p class="error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button type="submit" class="primary">Save Record</button></div></form></dialog>
-            <dialog id="detail-dialog"><div class="dialog-heading"><h2>Record Details</h2><button id="close-detail" type="button">Close</button></div><div id="detail-content"></div></dialog>
+                <p class="form-preview" id="production-summary" aria-live="polite">Loading production orders…</p>
+                <div class="toolbar">
+                    <input id="search" type="search" placeholder="Search production orders" aria-label="Search production orders">
+                    <select id="filter" aria-label="Filter by order status"><option value="">All statuses</option></select>
+                    <button id="refresh-button" class="plain" type="button">Refresh</button>
+                </div>
+                <section class="panel">
+                    <div class="table-wrap"><table>
+                        <thead><tr><th>Order</th><th>Team</th><th>Status</th><th>Production Progress</th><th>Unresolved Rejects</th><th>Due</th><th>Actions</th></tr></thead>
+                        <tbody id="records"></tbody>
+                    </table></div>
+                    <p id="empty-state" class="empty" hidden>No production orders found.</p>
+                </section>
+
+                <dialog id="detail-dialog">
+                    <div class="dialog-heading"><h2 id="detail-title">Production Details</h2><button id="close-detail" type="button" class="plain">Close</button></div>
+                    <div id="detail-content"></div>
+                    <div class="dialog-actions"><button id="detail-refresh" type="button" class="plain">Refresh Details</button></div>
+                </dialog>
+
+                <dialog id="assignment-dialog">
+                    <form id="assignment-form">
+                        <div class="dialog-heading"><h2>Assign Staff to a Task</h2><button id="close-assignment" type="button" class="plain">Close</button></div>
+                        <div class="form-grid">
+                            <label for="assignment-task">Production Task<select id="assignment-task" required></select></label>
+                            <label for="assignment-employee">Active Employee<select id="assignment-employee" required></select></label>
+                            <label for="assignment-pieces">Assigned Pieces<input id="assignment-pieces" type="number" min="1" step="1" required></label>
+                        </div>
+                        <p class="form-preview">An employee can be assigned to a task only once. Total assigned pieces cannot exceed the task requirement.</p>
+                        <p class="error" id="assignment-error" role="alert"></p>
+                        <div class="dialog-actions"><button id="cancel-assignment" type="button">Cancel</button><button id="save-assignment" type="submit" class="primary">Save Assignment</button></div>
+                    </form>
+                </dialog>
+
+                <dialog id="labor-dialog">
+                    <form id="labor-form">
+                        <div class="dialog-heading"><h2>Record Labor</h2><button id="close-labor" type="button" class="plain">Close</button></div>
+                        <div class="form-grid">
+                            <label for="labor-assignment">Assignment<select id="labor-assignment" required></select></label>
+                            <label for="labor-staff">Staff<input id="labor-staff" type="text" readonly></label>
+                            <label for="labor-assigned">Assigned Pieces<input id="labor-assigned" type="text" readonly></label>
+                            <label for="labor-date">Work Date<input id="labor-date" type="date" required></label>
+                            <label for="labor-pieces">Completed Pieces<input id="labor-pieces" type="number" min="1" step="1" required></label>
+                            <label class="full" for="labor-notes">Notes<input id="labor-notes" type="text"></label>
+                        </div>
+                        <p class="form-preview">Completed pieces are the cumulative total for the selected assignment and work date, not an amount to add on each submission. Existing quantities and notes are loaded for that date.</p>
+                        <p class="error" id="labor-error" role="alert"></p>
+                        <div class="dialog-actions"><button id="cancel-labor" type="button">Cancel</button><button id="save-labor" type="submit" class="primary">Save Labor</button></div>
+                    </form>
+                </dialog>
+
+                <dialog id="reject-dialog">
+                    <form id="reject-form">
+                        <div class="dialog-heading"><h2>Report a Defective Item</h2><button id="close-reject" type="button" class="plain">Close</button></div>
+                        <div class="form-grid">
+                            <label class="full" for="reject-reason">Reason<input id="reject-reason" type="text" required></label>
+                            <label for="reject-quantity">Quantity<input id="reject-quantity" type="number" min="1" step="1" required></label>
+                            <label for="reject-task">Related Task (optional)<select id="reject-task"></select></label>
+                        </div>
+                        <p class="error" id="reject-error" role="alert"></p>
+                        <div class="dialog-actions"><button id="cancel-reject" type="button">Cancel</button><button id="save-reject" type="submit" class="primary">Report Reject</button></div>
+                    </form>
+                </dialog>
+
+                <dialog id="reject-complete-dialog">
+                    <form id="reject-complete-form">
+                        <div class="dialog-heading"><h2>Complete a Reject</h2><button id="close-reject-complete" type="button" class="plain">Close</button></div>
+                        <div class="form-grid">
+                            <label for="reject-complete-select">Needs Redo Reject<select id="reject-complete-select" required></select></label>
+                            <label class="full" for="reject-complete-notes">Resolution Notes<input id="reject-complete-notes" type="text"></label>
+                        </div>
+                        <p class="error" id="reject-complete-error" role="alert"></p>
+                        <div class="dialog-actions"><button id="cancel-reject-complete" type="button">Cancel</button><button id="save-reject-complete" type="submit" class="primary">Complete Reject</button></div>
+                    </form>
+                </dialog>
             </main>
         </div>
     </div>
