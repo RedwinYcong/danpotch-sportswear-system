@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/PaymentService.php';
 require_once __DIR__ . '/LineupService.php';
 require_once __DIR__ . '/ProductionService.php';
+require_once __DIR__ . '/InventoryService.php';
 
 final class OrderServiceException extends RuntimeException
 {
@@ -744,9 +745,26 @@ final class OrderService
         if (!is_string($status) || !in_array($status, self::STATUSES, true)) {
             self::invalidInput('Select a valid order status.');
         }
+        foreach (array_keys($input) as $field) {
+            if (!in_array($field, ['id', 'status', 'usageAcknowledgement'], true)) {
+                self::invalidInput('The request contains unsupported fields.');
+            }
+        }
+        $usageAcknowledgement = $input['usageAcknowledgement'] ?? null;
+        if ($usageAcknowledgement !== null) {
+            if ($status !== 'In Production') {
+                self::invalidInput('An acknowledgement is only valid for production release.');
+            }
+            if (
+                !is_string($usageAcknowledgement)
+                || preg_match('/^[0-9a-f]{64}$/D', $usageAcknowledgement) !== 1
+            ) {
+                self::invalidInput('The acknowledgement token is malformed.');
+            }
+        }
 
         return Database::transaction(
-            static function (PDO $pdo) use ($id, $status, $user): array {
+            static function (PDO $pdo) use ($id, $status, $user, $usageAcknowledgement): array {
                 // Parent order is the first and only serialization lock for
                 // every transition prerequisite below.
                 $oldRecord = self::rawOrder($pdo, $id, true);
@@ -789,9 +807,20 @@ final class OrderService
 
                 if ($status === 'In Production') {
                     try {
-                        ProductionService::initializeTasksForRelease($pdo, $id, $user);
+                        ProductionService::initializeTasksForRelease(
+                            $pdo,
+                            $id,
+                            $user,
+                            $usageAcknowledgement
+                        );
                     } catch (ProductionServiceException $exception) {
                         self::productionFailure($exception);
+                    } catch (InventoryServiceException $exception) {
+                        self::productionFailure(new ProductionServiceException(
+                            $exception->errorCode,
+                            $exception->safeMessage,
+                            $exception->httpStatus
+                        ));
                     }
                 } elseif ($status === 'Quality Checking') {
                     try {

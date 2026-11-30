@@ -1,4 +1,14 @@
 document.addEventListener("DOMContentLoaded", function () {
+    // Minimal navigation-only session check. Report business logic remains
+    // legacy demo data and is scheduled for Phase 6.
+    (async function applyNavigationRole() {
+        try {
+            const session = await DanpotchAuth.session();
+            if (window.DanpotchNav) window.DanpotchNav.applyRole(session.user);
+        } catch (error) {
+            // Restricted navigation stays hidden when the session cannot load.
+        }
+    })();
     const start = document.getElementById("date-from");
     const end = document.getElementById("date-to");
     function report() {

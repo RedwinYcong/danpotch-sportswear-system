@@ -1,3 +1,26 @@
+window.DanpotchNav = (function () {
+    // Role-based navigation is driven only by the session already fetched by
+    // each page. This helper never starts its own session or sign-out flow.
+    const RESTRICTED_LINKS = ["inventory.html", "payments.html"];
+
+    function setRestrictedLinks(hidden) {
+        RESTRICTED_LINKS.forEach(function (href) {
+            const link = document.querySelector('.nav-link[href="' + href + '"]');
+            if (link) link.hidden = hidden;
+        });
+    }
+
+    // Hide restricted navigation until an authenticated session confirms the
+    // role. No session is started here; each page owns its own session flow.
+    setRestrictedLinks(true);
+
+    function applyRole(user) {
+        setRestrictedLinks(!(user && user.role === "Owner"));
+    }
+
+    return { applyRole: applyRole };
+})();
+
 (function () {
     function initSidebarSignOut() {
         var button = document.querySelector(".sidebar-signout");

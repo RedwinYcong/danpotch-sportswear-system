@@ -44,10 +44,10 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    function applyRoleNavigation() {
-        if (isOwner === true) return;
-        const paymentsLink = document.querySelector('.nav-link[href="payments.html"]');
-        if (paymentsLink) paymentsLink.hidden = true;
+    function applyRoleNavigation(user) {
+        if (window.DanpotchNav && typeof window.DanpotchNav.applyRole === "function") {
+            window.DanpotchNav.applyRole(user);
+        }
     }
 
     function render() {
@@ -96,6 +96,10 @@ document.addEventListener("DOMContentLoaded", function () {
                 });
                 actionButton(actions, "Delete", function () {
                     removeProduct(item);
+                });
+                actionButton(actions, "Configure Usage", function () {
+                    window.location.href = "inventory.html?section=usage&productId="
+                        + encodeURIComponent(item.id);
                 });
             }
             row.appendChild(actions);
@@ -236,7 +240,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             isOwner = session.user.role === "Owner";
             addButton.hidden = !isOwner;
-            applyRoleNavigation();
+            applyRoleNavigation(session.user);
             document.querySelector(".user-role").textContent =
                 session.user.username + " · " + session.user.role;
             await refresh();

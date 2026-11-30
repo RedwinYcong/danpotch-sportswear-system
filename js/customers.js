@@ -202,6 +202,7 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             isOwner = session.user.role === "Owner";
+            if (window.DanpotchNav) window.DanpotchNav.applyRole(session.user);
             document.querySelector(".user-role").textContent =
                 session.user.fullName + " · " + session.user.role;
             await refresh();

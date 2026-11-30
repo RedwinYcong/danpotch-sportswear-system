@@ -9,6 +9,7 @@ document.addEventListener("DOMContentLoaded", async function () {
             window.location.replace("change-password.html");
             return;
         }
+        if (window.DanpotchNav) window.DanpotchNav.applyRole(session.user);
         document.querySelector(".user-role").textContent =
             session.user.fullName + " · " + session.user.role;
     } catch (error) {

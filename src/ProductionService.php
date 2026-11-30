@@ -5,6 +5,7 @@ declare(strict_types=1);
 // The production release gate is owned by LineupService. Services are loaded
 // individually by API endpoints, so the dependency is declared here.
 require_once __DIR__ . '/LineupService.php';
+require_once __DIR__ . '/InventoryService.php';
 
 final class ProductionServiceException extends RuntimeException
 {
@@ -79,7 +80,12 @@ final class ProductionService
      * @param array<string, mixed> $user
      * @return array<int, array<string, mixed>>
      */
-    public static function initializeTasksForRelease(PDO $pdo, string $orderId, array $user): array
+    public static function initializeTasksForRelease(
+        PDO $pdo,
+        string $orderId,
+        array $user,
+        ?string $usageAcknowledgement = null
+    ): array
     {
         self::assertAuthenticatedActor($user);
         if (!$pdo->inTransaction()) {
@@ -103,6 +109,21 @@ final class ProductionService
             LineupService::assertPrintable($pdo, $orderId);
         } catch (LineupServiceException $exception) {
             self::conflict($exception->errorCode, $exception->safeMessage);
+        }
+
+        // Material configuration is validated inside this transaction, after
+        // the parent order lock, with no reservation or stock deduction.
+        try {
+            InventoryService::assertReleaseConfiguration(
+                $pdo,
+                $orderId,
+                (string) $order['product_id'],
+                (int) $order['quantity'],
+                $usageAcknowledgement,
+                $user
+            );
+        } catch (InventoryServiceException $exception) {
+            self::inventoryFailure($exception);
         }
 
         $quantity = (int) $order['quantity'];
@@ -450,7 +471,7 @@ final class ProductionService
                     $created = false;
                 }
 
-                self::syncTask($pdo, (string) $task['id']);
+                self::syncTask($pdo, (string) $task['id'], $order, $user);
                 self::audit(
                     $pdo,
                     $user,
@@ -1250,10 +1271,14 @@ final class ProductionService
         }
     }
 
-    private static function syncTask(PDO $pdo, string $taskId): void
+    /**
+     * @param array<string, mixed> $order
+     * @param array<string, mixed> $user
+     */
+    private static function syncTask(PDO $pdo, string $taskId, array $order, array $user): void
     {
         $statement = $pdo->prepare(
-            'SELECT id, required_pieces, status FROM production_tasks WHERE id = :id FOR UPDATE'
+            'SELECT id, task_type, required_pieces, status FROM production_tasks WHERE id = :id FOR UPDATE'
         );
         $statement->execute(['id' => $taskId]);
         $task = $statement->fetch();
@@ -1276,6 +1301,15 @@ final class ProductionService
         } else {
             $status = 'In Progress';
             $timestamps = 'started_at = COALESCE(started_at, CURRENT_TIMESTAMP), completed_at = NULL';
+        }
+
+        // Deduct only on the actual Pending/In Progress -> Completed transition.
+        if ($status === 'Completed' && (string) $task['status'] !== 'Completed') {
+            try {
+                InventoryService::deductForTaskCompletion($pdo, $order, $task, $user);
+            } catch (InventoryServiceException $exception) {
+                self::inventoryFailure($exception);
+            }
         }
 
         $update = $pdo->prepare(
@@ -1804,6 +1838,22 @@ final class ProductionService
             'PERMISSION_DENIED',
             'You do not have permission to perform this action.',
             403
+        );
+    }
+
+    /** Inventory conflicts are exposed to staff without material details. */
+    private static function inventoryFailure(InventoryServiceException $exception): never
+    {
+        $safeCodes = [
+            'USAGE_CONFIG_MISSING', 'USAGE_ACKNOWLEDGEMENT_REQUIRED',
+            'MATERIAL_STOCK_INSUFFICIENT_AT_RELEASE', 'MATERIAL_STOCK_INSUFFICIENT',
+            'DEDUCTION_ELIGIBILITY_UNKNOWN', 'TASK_QUANTITY_MISMATCH',
+        ];
+        $safe = in_array($exception->errorCode, $safeCodes, true);
+        throw new ProductionServiceException(
+            $safe ? $exception->errorCode : 'MATERIAL_DEDUCTION_FAILED',
+            $safe ? $exception->safeMessage : 'Production materials could not be verified.',
+            $exception->httpStatus
         );
     }
 }

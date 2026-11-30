@@ -653,6 +653,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         isOwner = session.user.role === "Owner";
+        if (window.DanpotchNav) window.DanpotchNav.applyRole(session.user);
         if (!isOwner) {
             // The Payments API is Owner-only. Do not request payment records
             // for Employees; return them to their authorized workspace.

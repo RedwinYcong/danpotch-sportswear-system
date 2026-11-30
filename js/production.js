@@ -824,6 +824,9 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
         userRole.textContent = (session.user.fullName || session.user.username) + " · " + session.user.role;
+        if (window.DanpotchNav && typeof window.DanpotchNav.applyRole === "function") {
+            window.DanpotchNav.applyRole(session.user);
+        }
 
         try {
             if (isOwner) {

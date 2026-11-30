@@ -9,9 +9,9 @@
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/forms.css">
     <link rel="stylesheet" href="css/tables.css">
-    <script src="js/storage.js" defer></script>
+    <script src="js/auth-api.js" defer></script>
+    <script src="js/auth-ui.js" defer></script>
     <script src="js/main.js" defer></script>
-    <script src="js/crud-helper.js" defer></script>
     <script src="js/inventory.js" defer></script>
 </head>
 <body data-page="inventory">
@@ -23,7 +23,7 @@
                 <a class="nav-link" href="orders.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6"/></svg><span>Orders</span></a>
                 <a class="nav-link" href="customers.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M17 6a3 3 0 0 1 0 6M18 16a5 5 0 0 1 3 5"/></svg><span>Customers</span></a>
                 <a class="nav-link" href="designs.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 4 4 3 4-3 5 4-3 4-2-1v10H8V11l-2 1-3-4z"/><path d="M9 15h6"/></svg><span>Jersey Designs</span></a>
-                <a class="nav-link" href="products.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5zM3 7v10l9 5 9-5V7M12 12v10"/></svg><span>Products & Costs</span></a>
+                <a class="nav-link" href="products.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5zM3 7v10l9 5 9-5V7M12 12v10"/></svg><span>Products &amp; Costs</span></a>
                 <a class="nav-link active" href="inventory.html" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="1"/><path d="M3 11h18M7 3h10v4M10 15h4"/></svg><span>Inventory</span></a>
                 <a class="nav-link" href="production.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6 4V9l6 4V5h6v16zM7 17h2M13 17h2M18 17h1"/></svg><span>Production</span></a>
                 <a class="nav-link" href="payments.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span>Payments</span></a>
@@ -31,25 +31,125 @@
                 <a class="nav-link" href="users.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h5M19.5 5.5v5"/></svg><span>User Management</span></a>
                 <a class="nav-link" href="settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Settings</span></a>
             </nav>
-            <div class="sidebar-foot">Internal Operations · Demo</div>
+            <button class="sidebar-signout" type="button"><svg class="sidebar-signout-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Sign Out</span></button>
+            <div class="sidebar-foot">Internal Operations</div>
         </aside>
         <div class="workspace">
             <header class="topbar">
                 <button id="menu-toggle" class="menu-toggle" aria-label="Toggle menu">☰</button>
                 <div><p class="breadcrumb">Management / Inventory</p><h1>Inventory</h1></div>
-                <span class="user-role">Owner · Demo Mode</span>
+                <span class="user-role" id="user-role">Loading account…</span>
             </header>
             <main class="main-content">
                 <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
-                <div class="toolbar"><input id="search" type="search" placeholder="Search records" aria-label="Search records"><select id="filter" aria-label="Filter records"><option value="">All records</option></select><button id="add-button" class="primary" type="button">Add Record</button></div><p class="hint">Stock in and stock out are available under each material’s actions. Stock is not automatically deducted from orders.</p><section class="panel"><div class="table-wrap"><table><thead><tr><th>ID</th><th>Material</th><th>Available</th><th>Min. Stock</th><th>Value</th><th>Status</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching records found.</p></section>
-            <dialog id="editor"><form id="record-form"><div class="dialog-heading"><h2 id="dialog-title">Add Record</h2><button type="button" id="close-dialog" class="plain">Close</button></div><input type="hidden" name="id" id="field-id"><div class="form-grid">                        <label for="field-name">Material Name<input id="field-name" name="name" type="text" ></label>
-                        <label for="field-category">Category<input id="field-category" name="category" type="text" ></label>
-                        <label for="field-quantity">Available Quantity<input id="field-quantity" name="quantity" type="number" min="0" step="any"></label>
-                        <label for="field-unit">Unit<input id="field-unit" name="unit" type="text" ></label>
-                        <label for="field-cost">Cost per Unit (₱)<input id="field-cost" name="cost" type="number" min="0" step="any"></label>
-                        <label for="field-minimum">Minimum Stock<input id="field-minimum" name="minimum" type="number" min="0" step="any"></label>
-                        <label for="field-supplier">Supplier<input id="field-supplier" name="supplier" type="text" ></label></div><p class="error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button type="submit" class="primary">Save Record</button></div></form></dialog>
-            <dialog id="detail-dialog"><div class="dialog-heading"><h2>Record Details</h2><button id="close-detail" type="button">Close</button></div><div id="detail-content"></div></dialog>
+                <div id="protected-content" hidden>
+                    <div class="section-tabs" role="tablist" aria-label="Inventory sections">
+                        <button type="button" id="tab-materials" class="primary" data-section="materials" aria-selected="true">Materials</button>
+                        <button type="button" id="tab-usage" data-section="usage" aria-selected="false">Product Material Usage</button>
+                        <button type="button" id="tab-history" data-section="history" aria-selected="false">Stock Movement History</button>
+                    </div>
+
+                    <section id="section-materials" aria-label="Materials">
+                        <div class="summary-grid">
+                            <div class="panel summary-card"><span>Active materials</span><strong id="summary-active">—</strong></div>
+                            <div class="panel summary-card"><span>Low stock</span><strong id="summary-low">—</strong></div>
+                            <div class="panel summary-card"><span>Out of stock</span><strong id="summary-out">—</strong></div>
+                        </div>
+                        <div class="toolbar">
+                            <input id="search" type="search" placeholder="Search materials" aria-label="Search materials">
+                            <select id="filter" aria-label="Filter materials">
+                                <option value="">All materials</option>
+                                <option value="low">Low stock</option>
+                                <option value="out">Out of stock</option>
+                            </select>
+                            <button id="add-material" class="primary" type="button">Add Material</button>
+                            <button id="new-movement" type="button">Record Stock Movement</button>
+                            <button id="refresh-materials" type="button">Refresh Data</button>
+                        </div>
+                        <p id="stale-materials" class="hint" hidden>Displayed material data may be out of date. Use Refresh Data before making another change.</p>
+                        <p class="hint">All stock changes are recorded server-side. Low stock includes materials at or below their minimum quantity; out-of-stock materials are also counted as low stock.</p>
+                        <section class="panel"><div class="table-wrap"><table><thead><tr><th>ID</th><th>Material</th><th>Category</th><th>Available</th><th>Minimum</th><th>Unit cost</th><th>Status</th><th>Actions</th></tr></thead><tbody id="records"></tbody></table></div><p id="empty-state" class="empty" hidden>No matching materials found.</p><p id="loading-state" class="empty">Loading materials…</p></section>
+                    </section>
+
+                    <section id="section-usage" aria-label="Product material usage" hidden>
+                        <p class="hint" id="usage-note">Material usage configuration may be locked while released, unfinished orders depend on the product. Archived but restorable orders also retain this protection.</p>
+                        <div class="toolbar">
+                            <select id="product-select" aria-label="Select product"><option value="">Loading products…</option></select>
+                            <button id="add-rule" class="primary" type="button">Add Rule</button>
+                            <button id="refresh-usage" type="button">Refresh Data</button>
+                        </div>
+                        <p id="stale-usage" class="hint" hidden>Displayed usage rules may be out of date. Use Refresh Data before making another change.</p>
+                        <section class="panel"><div class="table-wrap"><table><thead><tr><th>ID</th><th>Material</th><th>Production task</th><th>Quantity per piece</th><th>Actions</th></tr></thead><tbody id="usage-records"></tbody></table></div><p id="usage-empty" class="empty" hidden>No usage rules for this product.</p><p id="usage-loading" class="empty" hidden>Loading usage rules…</p></section>
+                    </section>
+
+                    <section id="section-history" aria-label="Stock movement history" hidden>
+                        <div class="toolbar">
+                            <select id="history-material-filter" aria-label="Filter movements by material"><option value="">All materials</option></select>
+                            <button id="refresh-history" type="button">Refresh Data</button>
+                        </div>
+                        <p id="stale-history" class="hint" hidden>Displayed movement history may be out of date. Use Refresh Data before making another change.</p>
+                        <section class="panel"><div class="table-wrap"><table><thead><tr><th>Date &amp; time</th><th>Material</th><th>Type</th><th>Change</th><th>Remaining</th><th>Order</th><th>Task</th><th>Reason</th><th>Actions</th></tr></thead><tbody id="history-records"></tbody></table></div><p id="history-empty" class="empty" hidden>No stock movements found.</p><p id="history-loading" class="empty">Loading movement history…</p></section>
+                    </section>
+                </div>
+
+                <dialog id="editor">
+                    <form id="record-form">
+                        <div class="dialog-heading"><h2 id="dialog-title">Add Material</h2><button type="button" id="close-dialog" class="plain">Close</button></div>
+                        <input type="hidden" name="id" id="field-id">
+                        <div class="form-grid">
+                            <label for="field-name">Material Name<input id="field-name" name="name" type="text"></label>
+                            <label for="field-category">Category<input id="field-category" name="category" type="text"></label>
+                            <label for="field-unit">Unit<input id="field-unit" name="unit" type="text"></label>
+                            <label for="field-unitCost">Cost per Unit<input id="field-unitCost" name="unitCost" type="text" inputmode="decimal"></label>
+                            <label for="field-minimumQuantity">Minimum Quantity<input id="field-minimumQuantity" name="minimumQuantity" type="text" inputmode="decimal"></label>
+                            <label for="field-supplier">Supplier<input id="field-supplier" name="supplier" type="text"></label>
+                        </div>
+                        <p class="error" id="form-error" role="alert"></p>
+                        <div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button type="submit" class="primary">Save Material</button></div>
+                    </form>
+                </dialog>
+
+                <dialog id="detail-dialog">
+                    <div class="dialog-heading"><h2>Material Details</h2><button id="close-detail" type="button">Close</button></div>
+                    <div id="detail-content"></div>
+                </dialog>
+
+                <dialog id="movement-dialog">
+                    <form id="movement-form">
+                        <div class="dialog-heading"><h2>Record Stock Movement</h2><button type="button" id="close-movement">Close</button></div>
+                        <div class="form-grid">
+                            <label for="movement-material">Material<select id="movement-material" required></select></label>
+                            <label for="movement-action">Movement Type<select id="movement-action" required><option value="stock_in">Stock In</option><option value="stock_out">Stock Out</option><option value="adjustment">Stock Adjustment</option></select></label>
+                            <label for="movement-quantity-current">Current Authoritative Stock<output id="movement-quantity-current">—</output></label>
+                            <label for="movement-quantity"><span id="movement-quantity-label">Movement Quantity</span><input id="movement-quantity" type="text" inputmode="decimal" required></label>
+                            <label for="movement-reason">Reason (required)<input id="movement-reason" type="text" maxlength="255" list="movement-reason-suggestions" placeholder="e.g. Purchased additional jersey fabric" required></label>
+                            <datalist id="movement-reason-suggestions"><option value="Purchased additional jersey fabric"></option><option value="Corrected physical stock count"></option><option value="Material consumed during reject rework"></option></datalist>
+                        </div>
+                        <p class="hint" id="movement-hint">Stock In and Stock Out use a positive movement quantity. Stock Adjustment uses the corrected absolute stock quantity.</p>
+                        <p class="error" id="movement-error" role="alert"></p>
+                        <div class="dialog-actions"><button type="button" id="cancel-movement">Cancel</button><button type="submit" class="primary">Save Movement</button></div>
+                    </form>
+                </dialog>
+
+                <dialog id="usage-dialog">
+                    <form id="usage-form">
+                        <div class="dialog-heading"><h2 id="usage-dialog-title">Add Usage Rule</h2><button type="button" id="close-usage">Close</button></div>
+                        <input type="hidden" id="usage-rule-id">
+                        <div class="form-grid">
+                            <label for="usage-product">Product<select id="usage-product" required></select></label>
+                            <label for="usage-material">Material<select id="usage-material" required></select></label>
+                            <label for="usage-task">Production Task<select id="usage-task" required><option value="Printing">Printing</option><option value="Cutting">Cutting</option><option value="Heat Pressing">Heat Pressing</option></select></label>
+                            <label for="usage-quantity">Quantity per Piece<input id="usage-quantity" type="text" inputmode="decimal" required></label>
+                        </div>
+                        <p class="error" id="usage-error" role="alert"></p>
+                        <div class="dialog-actions"><button type="button" id="cancel-usage">Cancel</button><button type="submit" class="primary">Save Rule</button></div>
+                    </form>
+                </dialog>
+
+                <dialog id="movement-detail-dialog">
+                    <div class="dialog-heading"><h2>Movement Details</h2><button id="close-movement-detail" type="button">Close</button></div>
+                    <div id="movement-detail-content"></div>
+                </dialog>
             </main>
         </div>
     </div>

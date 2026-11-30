@@ -1174,6 +1174,7 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             isOwner = session.user.role === "Owner";
+            if (window.DanpotchNav) window.DanpotchNav.applyRole(session.user);
             isEmployee = session.user.role === "Employee";
             sessionReady = isOwner || isEmployee;
             userRole.textContent = session.user.username + " · " + session.user.role;

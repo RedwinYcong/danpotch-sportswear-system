@@ -74,6 +74,10 @@ document.addEventListener("DOMContentLoaded", function () {
     let isOwner = false;
     let isEmployee = false;
     let mutationPending = false;
+    let acknowledgement = null;
+    let acknowledgementGeneration = 0;
+    let acknowledgementState = "idle";
+    let statusCurrentValue = "";
     let quotePending = false;
     let quoteGeneration = 0;
     let refreshGeneration = 0;
@@ -186,12 +190,148 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    function applyRoleNavigation() {
+    function applyRoleNavigation(user) {
         // The button is hidden in the HTML until an Owner session is verified.
         if (quoteButton) quoteButton.hidden = isOwner !== true;
-        if (isOwner === true) return;
-        const paymentsLink = document.querySelector('.nav-link[href="payments.html"]');
-        if (paymentsLink) paymentsLink.hidden = true;
+        if (window.DanpotchNav && typeof window.DanpotchNav.applyRole === "function") {
+            window.DanpotchNav.applyRole(user);
+        }
+    }
+
+    // Acknowledgement UI is created here so no backend or HTML template change
+    // is required. Tokens always come from the server and are never generated.
+    const acknowledgementBox = document.createElement("div");
+    acknowledgementBox.id = "status-acknowledgement";
+    acknowledgementBox.hidden = true;
+    const acknowledgementText = document.createElement("p");
+    acknowledgementBox.appendChild(acknowledgementText);
+    const acknowledgementLabel = document.createElement("label");
+    const acknowledgementConfirm = document.createElement("input");
+    acknowledgementConfirm.type = "checkbox";
+    acknowledgementConfirm.id = "status-ack-confirm";
+    acknowledgementLabel.appendChild(acknowledgementConfirm);
+    acknowledgementLabel.appendChild(document.createTextNode(" I acknowledge the missing material configuration"));
+    acknowledgementBox.appendChild(acknowledgementLabel);
+    const acknowledgementRetry = document.createElement("button");
+    acknowledgementRetry.type = "button";
+    acknowledgementRetry.id = "status-ack-retry";
+    acknowledgementRetry.textContent = "Retry Loading Configuration";
+    acknowledgementRetry.hidden = true;
+    acknowledgementBox.appendChild(acknowledgementRetry);
+    statusError.parentNode.insertBefore(acknowledgementBox, statusError);
+
+    function refreshStatusSaveButton() {
+        const next = NEXT_STATUS[statusCurrentValue] || null;
+        const selected = document.getElementById("status-value").value;
+        const blocking = selected === "In Production" && isOwner && (
+            acknowledgementState === "loading"
+            || acknowledgementState === "failed"
+            || acknowledgementState === "invalidated"
+            || (acknowledgementState === "required" && !acknowledgementConfirm.checked)
+        );
+        statusSaveButton.disabled = next === null || blocking;
+    }
+
+    function clearAcknowledgement(state) {
+        acknowledgementGeneration += 1;
+        acknowledgement = null;
+        acknowledgementConfirm.checked = false;
+        acknowledgementConfirm.disabled = true;
+        acknowledgementRetry.hidden = true;
+        acknowledgementBox.hidden = true;
+        acknowledgementText.textContent = "";
+        acknowledgementState = state || "idle";
+        refreshStatusSaveButton();
+    }
+
+    function retryAcknowledgement() {
+        const orderId = document.getElementById("status-order-id").value;
+        if (document.getElementById("status-value").value === "In Production") {
+            fetchAcknowledgement(orderId, "In Production");
+        }
+    }
+    acknowledgementRetry.addEventListener("click", retryAcknowledgement);
+    acknowledgementConfirm.addEventListener("change", refreshStatusSaveButton);
+
+    function validAcknowledgementInfo(info) {
+        return !!info && typeof info === "object"
+            && typeof info.requiresAcknowledgement === "boolean"
+            && Array.isArray(info.missingTasks)
+            && typeof info.token === "string"
+            && /^[0-9a-f]{64}$/.test(info.token)
+            && typeof info.orderId === "string"
+            && typeof info.productId === "string"
+            && info.orderId === document.getElementById("status-order-id").value;
+    }
+
+    async function fetchAcknowledgement(orderId, requestedStatus) {
+        clearAcknowledgement("idle");
+        if (!isOwner || requestedStatus !== "In Production") {
+            acknowledgementState = "ready";
+            refreshStatusSaveButton();
+            return;
+        }
+        const generation = acknowledgementGeneration;
+        acknowledgementState = "loading";
+        acknowledgementBox.hidden = false;
+        acknowledgementText.textContent = "Checking material configuration…";
+        acknowledgementConfirm.disabled = true;
+        acknowledgementRetry.hidden = true;
+        refreshStatusSaveButton();
+        try {
+            const data = await DanpotchAuth.request(
+                "api/orders/status.php?orderId=" + encodeURIComponent(orderId), "GET"
+            );
+            if (
+                generation !== acknowledgementGeneration ||
+                document.getElementById("status-order-id").value !== orderId ||
+                document.getElementById("status-value").value !== requestedStatus
+            ) {
+                return;
+            }
+            const info = data && data.usage;
+            if (!validAcknowledgementInfo(info)) {
+                acknowledgement = null;
+                acknowledgementState = "failed";
+                acknowledgementBox.hidden = false;
+                acknowledgementText.textContent =
+                    "Unexpected acknowledgement information. Use Retry Loading Configuration.";
+                acknowledgementConfirm.disabled = true;
+                acknowledgementRetry.hidden = false;
+                refreshStatusSaveButton();
+                return;
+            }
+            if (info.requiresAcknowledgement !== true) {
+                clearAcknowledgement("ready");
+                return;
+            }
+            acknowledgement = {
+                orderId: orderId,
+                status: requestedStatus,
+                token: info.token,
+                missingTasks: info.missingTasks || []
+            };
+            acknowledgementState = "required";
+            acknowledgementText.textContent =
+                "Missing material configuration: " + acknowledgement.missingTasks.join(", ");
+            acknowledgementConfirm.disabled = false;
+            acknowledgementRetry.hidden = true;
+            refreshStatusSaveButton();
+        } catch (error) {
+            if (generation !== acknowledgementGeneration) return;
+            if (error.status === 401) { window.location.replace("login.html"); return; }
+            if (error.code === "PASSWORD_CHANGE_REQUIRED") {
+                window.location.replace("change-password.html");
+                return;
+            }
+            acknowledgement = null;
+            acknowledgementState = "failed";
+            acknowledgementText.textContent =
+                "Material configuration could not be verified. Use Retry Loading Configuration before releasing.";
+            acknowledgementConfirm.disabled = true;
+            acknowledgementRetry.hidden = false;
+            refreshStatusSaveButton();
+        }
     }
 
     // Changing any quotation input, closing the dialog, or reopening it
@@ -1198,13 +1338,15 @@ document.addEventListener("DOMContentLoaded", function () {
         statusError.textContent = "";
         document.getElementById("status-order-id").value = item.id;
         setSelect(document.getElementById("status-value"), options, item.status);
-        statusSaveButton.disabled = next === null;
+        statusCurrentValue = item.status;
+        clearAcknowledgement("idle");
         if (next === null) {
             statusError.textContent = item.status === "Completed"
                 ? "Completed orders cannot change status."
                 : "No further transition is available for this order.";
         }
         statusDialog.showModal();
+        if (next === "In Production") fetchAcknowledgement(item.id, "In Production");
     }
 
     async function changeLifecycle(item, action) {
@@ -1311,22 +1453,76 @@ document.addEventListener("DOMContentLoaded", function () {
     statusForm.addEventListener("submit", async function (event) {
         event.preventDefault();
         if (mutationPending || statusSaveButton.disabled) return;
-        mutationPending = true;
-        statusSaveButton.disabled = true;
+        const orderId = document.getElementById("status-order-id").value;
+        const status = document.getElementById("status-value").value;
         statusError.textContent = "";
+        if (status === "In Production" && isOwner) {
+            const validToken = acknowledgement
+                && /^[0-9a-f]{64}$/.test(String(acknowledgement.token || ""))
+                && acknowledgement.orderId === orderId
+                && acknowledgement.status === status;
+            // Fail closed: only ready, or required with a current server token
+            // and explicit confirmation, may release.
+            const allowed = acknowledgementState === "ready"
+                || (acknowledgementState === "required" && validToken && acknowledgementConfirm.checked);
+            if (!allowed) {
+                if (acknowledgementState === "loading") {
+                    statusError.textContent = "Still checking material configuration. Wait for the result.";
+                } else if (acknowledgementState === "failed" || acknowledgementState === "invalidated") {
+                    statusError.textContent =
+                        "Material configuration could not be verified. Use Retry Loading Configuration first.";
+                } else {
+                    statusError.textContent = "Confirm the current material configuration before release.";
+                }
+                return;
+            }
+        }
+        mutationPending = true;
+        Array.prototype.forEach.call(statusForm.querySelectorAll("input, select, button"), function (element) {
+            element.disabled = true;
+        });
+        acknowledgementRetry.disabled = true;
+        statusSaveButton.disabled = true;
+        const payload = { id: orderId, status: status };
+        if (status === "In Production" && isOwner && acknowledgementState === "required"
+            && acknowledgementConfirm.checked) {
+            payload.usageAcknowledgement = acknowledgement.token;
+        }
+        let saved = false;
         try {
-            await DanpotchAuth.request("api/orders/status.php", "POST", {
-                id: document.getElementById("status-order-id").value,
-                status: document.getElementById("status-value").value
-            });
+            await DanpotchAuth.request("api/orders/status.php", "POST", payload);
+            saved = true;
+            clearAcknowledgement("idle");
             statusDialog.close();
             notify("Order status updated.");
             await refresh();
         } catch (error) {
-            handleError(error, statusDialog.open ? statusError : null);
+            if (saved) {
+                notify("Order status updated, but the display could not be refreshed. "
+                    + "Refresh data before making another change.");
+            } else {
+                clearAcknowledgement(status === "In Production" && isOwner ? "invalidated" : "idle");
+                if (status === "In Production" && isOwner) {
+                    acknowledgementBox.hidden = false;
+                    acknowledgementText.textContent =
+                        "The acknowledgement was rejected or is stale. Retry loading configuration, then confirm again.";
+                    acknowledgementConfirm.disabled = true;
+                    acknowledgementRetry.hidden = false;
+                }
+                if (status === "In Production" && !isOwner && error.code === "USAGE_ACKNOWLEDGEMENT_REQUIRED") {
+                    statusError.textContent =
+                        "Material configuration is incomplete. Contact the Owner to acknowledge it before release.";
+                } else {
+                    handleError(error, statusDialog.open ? statusError : null);
+                }
+            }
         } finally {
             mutationPending = false;
-            statusSaveButton.disabled = false;
+            Array.prototype.forEach.call(statusForm.querySelectorAll("input, select, button"), function (element) {
+                element.disabled = false;
+            });
+            acknowledgementRetry.disabled = false;
+            refreshStatusSaveButton();
         }
     });
 
@@ -1426,6 +1622,23 @@ document.addEventListener("DOMContentLoaded", function () {
         input.addEventListener("change", invalidateQuote);
     });
     quoteDialog.addEventListener("close", invalidateQuote);
+    document.getElementById("status-value").addEventListener("change", function () {
+        if (mutationPending) return;
+        clearAcknowledgement("idle");
+        const orderId = document.getElementById("status-order-id").value;
+        if (document.getElementById("status-value").value === "In Production") {
+            fetchAcknowledgement(orderId, "In Production");
+        } else {
+            acknowledgementState = "ready";
+            refreshStatusSaveButton();
+        }
+    });
+    statusDialog.addEventListener("close", function () {
+        if (!mutationPending) clearAcknowledgement("idle");
+    });
+    statusDialog.addEventListener("cancel", function (event) {
+        if (mutationPending) event.preventDefault();
+    });
 
     (async function initialize() {
         try {
@@ -1450,7 +1663,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 ),
                 ""
             );
-            applyRoleNavigation();
+            applyRoleNavigation(session.user);
             renderPriceAdjustmentRequests();
             document.querySelector(".user-role").textContent =
                 session.user.username + " · " + session.user.role;
