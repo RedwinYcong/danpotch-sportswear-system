@@ -9,6 +9,7 @@ require_once __DIR__ . '/PaymentService.php';
 require_once __DIR__ . '/LineupService.php';
 require_once __DIR__ . '/ProductionService.php';
 require_once __DIR__ . '/InventoryService.php';
+require_once __DIR__ . '/DeadlineService.php';
 
 final class OrderServiceException extends RuntimeException
 {
@@ -121,6 +122,7 @@ final class OrderService
         'proposedEstimatedProductionCost',
         'proposedEstimatedProfit',
     ];
+
 
     /**
      * Remove Owner-only fields from any response that is not explicitly for
@@ -1275,6 +1277,18 @@ final class OrderService
      */
     private static function hydrate(array $record, string $role): array
     {
+        // The view only supplies deadline values for active, unfinished orders.
+        // Recompute those with the shared Philippine business-date rule so
+        // Order Management and the Dashboard can never disagree; keep null for
+        // archived/deleted/Completed orders to preserve the response contract.
+        $deadlineDays = $record['days_remaining'] === null ? null : (int) $record['days_remaining'];
+        $deadlinePriority = $record['deadline_priority'] === null ? null : (string) $record['deadline_priority'];
+        if ($deadlineDays !== null && $deadlinePriority !== null) {
+            $agreed = DeadlineService::classification((string) $record['due_date']);
+            $deadlineDays = $agreed['daysRemaining'];
+            $deadlinePriority = $agreed['deadlinePriority'];
+        }
+
         return self::forViewer([
             'id' => (string) $record['id'],
             'customerId' => (string) $record['customer_id'],
@@ -1312,8 +1326,8 @@ final class OrderService
             'downPayment' => (string) $record['down_payment'],
             'remainingBalance' => (string) $record['remaining_balance'],
             'paymentStatus' => (string) $record['payment_status'],
-            'daysRemaining' => $record['days_remaining'] === null ? null : (int) $record['days_remaining'],
-            'deadlinePriority' => $record['deadline_priority'] === null ? null : (string) $record['deadline_priority'],
+            'daysRemaining' => $deadlineDays,
+            'deadlinePriority' => $deadlinePriority,
             'createdBy' => $record['created_by'] === null ? null : (string) $record['created_by'],
             'createdAt' => (string) $record['created_at'],
             'updatedAt' => (string) $record['updated_at'],

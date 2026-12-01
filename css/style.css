@@ -329,3 +329,101 @@ h2 {
     color: #ffffff;
     border-left: 4px solid #b5cfe0;
 }
+
+/* Phase 6 Dashboard deadline badges (server-provided classifications). */
+.deadline-badge.deadline-overdue {
+    color: #842a2a;
+    background: #fbeaea;
+}
+
+.deadline-badge.deadline-urgent {
+    color: #8a5a00;
+    background: #fff3d6;
+}
+
+.deadline-badge.deadline-ontrack {
+    color: #245f3c;
+    background: #e7f4eb;
+}
+
+.dashboard-deadline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+@media (max-width: 700px) {
+    .dashboard-deadline {
+        display: block;
+    }
+
+    .deadline-badge {
+        margin: 2px 0;
+    }
+}
+
+/* Phase 6 Reports print layout (scoped to Reports page only). */
+.report-print-header {
+    display: none;
+}
+
+body[data-page="reports"] .toolbar,
+body[data-page="reports"] .sidebar,
+body[data-page="reports"] .topbar,
+body[data-page="reports"] .sidebar-signout,
+body[data-page="reports"] .notification,
+body[data-page="reports"] #loading-state,
+body[data-page="reports"] #report-error {
+    /* on screen these remain as normal; print overrides below */
+}
+
+@media print {
+    body[data-page="reports"] .sidebar,
+    body[data-page="reports"] .topbar,
+    body[data-page="reports"] .sidebar-signout,
+    body[data-page="reports"] .notification,
+    body[data-page="reports"] #loading-state,
+    body[data-page="reports"] #report-error,
+    body[data-page="reports"] .toolbar,
+    body[data-page="reports"] .hint {
+        display: none !important;
+    }
+
+    body[data-page="reports"] .report-print-header {
+        display: block !important;
+        margin-bottom: 12px;
+    }
+
+    body[data-page="reports"] .table-wrap {
+        overflow: visible !important;
+        max-width: none !important;
+    }
+
+    body[data-page="reports"] table {
+        width: 100% !important;
+        min-width: 0 !important;
+        white-space: normal !important;
+    }
+
+    body[data-page="reports"] th,
+    body[data-page="reports"] td {
+        white-space: normal !important;
+        overflow-wrap: break-word;
+        word-break: break-word;
+    }
+
+    body[data-page="reports"] thead {
+        display: table-header-group;
+    }
+
+    /* Allow long report panels and tables to paginate naturally. */
+    body[data-page="reports"] .panel {
+        break-inside: auto;
+        page-break-inside: auto;
+    }
+
+    body[data-page="reports"] .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

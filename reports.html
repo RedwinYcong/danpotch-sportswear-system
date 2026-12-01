@@ -11,9 +11,7 @@
     <link rel="stylesheet" href="css/tables.css">
     <script src="js/auth-api.js" defer></script>
     <script src="js/auth-ui.js" defer></script>
-    <script src="js/storage.js" defer></script>
     <script src="js/main.js" defer></script>
-    <script src="js/crud-helper.js" defer></script>
     <script src="js/reports.js" defer></script>
 </head>
 <body data-page="reports">
@@ -21,29 +19,74 @@
         <aside class="sidebar" id="sidebar">
             <a class="brand" href="dashboard.html">JERSEY MANAGEMENT</a>
             <nav aria-label="Main navigation">
-                <a class="nav-link" href="dashboard.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span>Dashboard</span></a>
-                <a class="nav-link" href="orders.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6"/></svg><span>Orders</span></a>
-                <a class="nav-link" href="customers.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M17 6a3 3 0 0 1 0 6M18 16a5 5 0 0 1 3 5"/></svg><span>Customers</span></a>
-                <a class="nav-link" href="designs.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 4 4 3 4-3 5 4-3 4-2-1v10H8V11l-2 1-3-4z"/><path d="M9 15h6"/></svg><span>Jersey Designs</span></a>
-                <a class="nav-link" href="products.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5zM3 7v10l9 5 9-5V7M12 12v10"/></svg><span>Products & Costs</span></a>
-                <a class="nav-link" href="inventory.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="1"/><path d="M3 11h18M7 3h10v4M10 15h4"/></svg><span>Inventory</span></a>
-                <a class="nav-link" href="production.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6 4V9l6 4V5h6v16zM7 17h2M13 17h2M18 17h1"/></svg><span>Production</span></a>
-                <a class="nav-link" href="payments.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span>Payments</span></a>
-                <a class="nav-link active" href="reports.html" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12M10 20V4M16 20v-9M22 20v-6M2 20h22"/></svg><span>Reports</span></a>
-                <a class="nav-link" href="users.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h5M19.5 5.5v5"/></svg><span>User Management</span></a>
-                <a class="nav-link" href="settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>Settings</span></a>
+                <a class="nav-link" href="dashboard.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></svg><span>Dashboard</span></a>
+                <a class="nav-link" href="orders.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4V2h6v2M9 10h6M9 14h6" /><path d="M5 4h14v17H5z" /></svg><span>Orders</span></a>
+                <a class="nav-link" href="customers.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 21v-2a6 6 0 0 1 12 0v2M17 6a3 3 0 0 1 0 6M17 16a5 5 0 0 1 4 5" /></svg><span>Customers</span></a>
+                <a class="nav-link" href="designs.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 4 4 3 4-3 5 4-3 4-2-1v10H8V11l-2 1-3-4z" /><path d="M9 15h6" /></svg><span>Jersey Designs</span></a>
+                <a class="nav-link" href="products.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z" /><path d="M3 7v10l9 5 9-5V7M12 12v10" /></svg><span>Products &amp; Costs</span></a>
+                <a class="nav-link" href="inventory.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="1" /><path d="M3 11h18M7 3h10v4M10 15h4" /></svg><span>Inventory</span></a>
+                <a class="nav-link" href="production.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6 4V9l6 4V5h6v16zM7 17h2M13 17h2M18 17h1" /></svg><span>Production</span></a>
+                <a class="nav-link" href="payments.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20M6 15h4" /></svg><span>Payments</span></a>
+                <a class="nav-link active" href="reports.html" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V12M10 20V4M16 20v-9M22 20v-6M2 20h22" /></svg><span>Reports</span></a>
+                <a class="nav-link" href="users.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 8h5M19.5 5.5v5" /></svg><span>User Management</span></a>
+                <a class="nav-link" href="settings.html"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></svg><span>Settings</span></a>
             </nav>
-            <div class="sidebar-foot">Internal Operations · Demo</div>
+            <button class="sidebar-signout" type="button"><svg class="sidebar-signout-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg><span>Sign Out</span></button>
+            <div class="sidebar-foot">Internal Operations</div>
         </aside>
         <div class="workspace">
             <header class="topbar">
                 <button id="menu-toggle" class="menu-toggle" aria-label="Toggle menu">☰</button>
                 <div><p class="breadcrumb">Management / Reports</p><h1>Reports</h1></div>
-                <span class="user-role">Owner · Demo Mode</span>
+                <span class="user-role">Loading account…</span>
             </header>
             <main class="main-content">
                 <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
-                <section class="panel"><div class="toolbar"><label>From <input id="date-from" type="date"></label><label>To <input id="date-to" type="date"></label><button id="clear-dates">Clear Dates</button><button id="export-csv" class="primary">Export CSV</button><button id="print-report">Print</button></div><div class="metrics" id="report-metrics"></div><h2>Sales by Jersey Type</h2><div class="table-wrap"><table><thead><tr><th>Product</th><th>Orders</th><th>Quantity</th><th>Sales</th></tr></thead><tbody id="report-products"></tbody></table></div><h2>Customer Purchase History</h2><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Orders</th><th>Total Value</th></tr></thead><tbody id="report-customers"></tbody></table></div></section>
+                <div id="report-toolbar" class="toolbar" hidden>
+                    <label>From <input id="date-from" type="date"></label>
+                    <label>To <input id="date-to" type="date"></label>
+                    <button id="clear-dates" type="button">Clear Dates</button>
+                    <button id="export-csv" class="primary" type="button" disabled>Export CSV</button>
+                    <button id="print-report" type="button" disabled>Print</button>
+                </div>
+                <p id="loading-state" class="empty">Loading report…</p>
+
+                <div id="report-content" hidden>
+                    <div id="report-print-header" class="report-print-header" hidden>
+                        <h2 id="report-print-title">Jersey Management Report</h2>
+                        <p id="report-print-range"></p>
+                    </div>
+
+                    <section class="panel" id="financial-panel">
+                        <h2>Financial Summary</h2>
+                        <p class="hint">Estimated figures use saved order snapshots. Payments Received represents actual recorded payments associated with the selected orders, regardless of payment date. Reports include active orders, including Completed orders, and exclude archived and deleted orders. Filters apply to order dates.</p>
+                        <div class="metrics" id="report-metrics"></div>
+                    </section>
+
+                    <section class="panel" id="status-panel">
+                        <h2>Order Status Summary</h2>
+                        <div class="table-wrap"><table><thead><tr><th>Status</th><th>Orders</th></tr></thead><tbody id="report-status"></tbody></table></div>
+                        <p id="report-status-empty" class="empty" hidden>No orders in this period.</p>
+                    </section>
+
+                    <div class="two-columns">
+                        <section class="panel" id="products-panel">
+                            <h2>Sales by Jersey Type</h2>
+                            <div class="table-wrap"><table><thead><tr><th>Product</th><th>Orders</th><th>Quantity</th><th>Estimated Revenue</th></tr></thead><tbody id="report-products"></tbody></table></div>
+                            <p id="report-products-empty" class="empty" hidden>No product summaries.</p>
+                        </section>
+                        <section class="panel" id="customers-panel">
+                            <h2>Customer Purchase History</h2>
+                            <div class="table-wrap"><table><thead><tr><th>Customer</th><th>Orders</th><th>Estimated Revenue</th></tr></thead><tbody id="report-customers"></tbody></table></div>
+                            <p id="report-customers-empty" class="empty" hidden>No customer summaries.</p>
+                        </section>
+                    </div>
+                </div>
+
+                <div id="report-error" class="panel" hidden>
+                    <p class="error" id="report-error-message" role="alert"></p>
+                    <button id="report-retry" class="primary" type="button">Retry</button>
+                </div>
             </main>
         </div>
     </div>

@@ -1,7 +1,7 @@
 window.DanpotchNav = (function () {
     // Role-based navigation is driven only by the session already fetched by
     // each page. This helper never starts its own session or sign-out flow.
-    const RESTRICTED_LINKS = ["inventory.html", "payments.html"];
+    const RESTRICTED_LINKS = ["inventory.html", "payments.html", "reports.html"];
 
     function setRestrictedLinks(hidden) {
         RESTRICTED_LINKS.forEach(function (href) {
@@ -30,6 +30,11 @@ window.DanpotchNav = (function () {
             if (!window.confirm("Are you sure you want to sign out?")) return;
 
             button.disabled = true;
+            try {
+                window.dispatchEvent(new CustomEvent("danpotch:signout-start"));
+            } catch (error) {
+                // Event dispatch is best-effort; sign-out continues below.
+            }
             try {
                 await window.DanpotchAuth.session();
                 await window.DanpotchAuth.logout();
