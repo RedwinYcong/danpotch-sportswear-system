@@ -1,17 +1,28 @@
 /* Shared layout, typography, and accessible controls */
+
 :root {
-    --navy: #1e3048;
-    --dark-navy: #15263b;
-    --background: #f5f5f2;
+    /* Danpotch Sportswear branding */
+    --brand-black: #050505;
+    --brand-gold: #eab308;
+    --brand-gold-hover: #ca8a04;
+    --brand-gold-soft: #fef9c3;
+
+    /* Shared layout colors */
+    --navy: #050505;
+    --dark-navy: #171717;
+    --background: #f5f6f8;
     --white: #ffffff;
-    --text: #252525;
-    --muted: #666666;
-    --border: #dddddd;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+
+    /* Semantic and functional colors */
     --blue: #35658c;
     --green: #39805a;
     --orange: #c18a37;
     --red: #b84b4b;
 }
+
 
 * {
     box-sizing: border-box;
@@ -50,15 +61,18 @@ button:hover, .file-label:hover {
     background: #e8edf1;
 }
 
+
 button.primary {
-    background: var(--blue);
-    border-color: var(--blue);
-    color: var(--white);
+    background: var(--brand-gold);
+    border-color: var(--brand-gold);
+    color: var(--brand-black);
 }
 
 button.primary:hover {
-    background: var(--navy);
+    background: var(--brand-gold-hover);
+    border-color: var(--brand-gold-hover);
 }
+
 
 /* Jersey Designs editor: disabled controls must remain visibly inactive. */
 #editor button:disabled,
@@ -323,12 +337,6 @@ h2 {
         transition: none !important;
     }
 }
-.nav-link.active,
-.nav-link[aria-current="page"] {
-    background-color: #152840;
-    color: #ffffff;
-    border-left: 4px solid #b5cfe0;
-}
 
 /* Phase 6 Dashboard deadline badges (server-provided classifications). */
 .deadline-badge.deadline-overdue {
@@ -425,5 +433,72 @@ body[data-page="reports"] #report-error {
 
     body[data-page="reports"] .metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Final shared workspace refinement */
+@media screen {
+    .topbar {
+        min-height: 76px;
+        gap: 16px;
+    }
+
+    .topbar > div {
+        min-width: 0;
+    }
+
+    .topbar h1 {
+        font-size: 23px;
+        font-weight: 700;
+        letter-spacing: -0.4px;
+        overflow-wrap: break-word;
+    }
+
+    .breadcrumb {
+        font-size: 12px;
+        letter-spacing: 0.2px;
+    }
+
+    .user-role {
+        font-size: 12px;
+        background: #f5f6f8;
+        border: 1px solid var(--border);
+        padding: 7px 12px;
+        border-radius: 6px;
+    }
+
+    .main-content {
+        min-width: 0;
+    }
+
+    .panel {
+        min-width: 0;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+}
+
+@media screen and (max-width: 800px) {
+    .topbar {
+        justify-content: flex-start;
+        min-height: 68px;
+        gap: 12px;
+    }
+
+    .topbar h1 {
+        font-size: 20px;
+    }
+
+    .main-content {
+        padding: 14px;
+    }
+
+    .panel {
+        padding: 14px;
+        margin-bottom: 14px;
+    }
+
+    .prod-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
 }

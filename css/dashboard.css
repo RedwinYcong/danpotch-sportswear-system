@@ -51,3 +51,108 @@
         grid-template-columns: 1fr;
     }
 }
+
+/* Phase 2: Dashboard visual refinement */
+body[data-page="dashboard"] .metrics {
+    gap: 12px;
+    margin-bottom: 0;
+}
+
+body[data-page="dashboard"] .metric {
+    min-width: 0;
+    position: relative;
+    padding: 16px;
+    border-radius: 7px;
+    border-top: 3px solid var(--brand-gold);
+}
+
+body[data-page="dashboard"] .metric span {
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+body[data-page="dashboard"] .metric strong {
+    font-size: clamp(18px, 1.6vw, 25px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+body[data-page="dashboard"] #financial-metrics {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+body[data-page="dashboard"] #financial-metrics .metric {
+    grid-column: span 2;
+    border-top-color: var(--border);
+}
+
+body[data-page="dashboard"] #financial-metrics .metric:nth-child(n+4) {
+    grid-column: span 3;
+}
+
+body[data-page="dashboard"] .two-columns {
+    align-items: start;
+    grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+}
+
+body[data-page="dashboard"] .two-columns > .panel {
+    min-width: 0;
+}
+
+body[data-page="dashboard"] .table-wrap table {
+    width: 100%;
+    min-width: 100%;
+    white-space: normal;
+}
+
+body[data-page="dashboard"] .table-wrap th,
+body[data-page="dashboard"] .table-wrap td {
+    padding: 10px 9px;
+    overflow-wrap: break-word;
+}
+
+body[data-page="dashboard"] .summary-line {
+    padding: 12px 0;
+    line-height: 1.6;
+}
+
+body[data-page="dashboard"] .summary-line:last-child {
+    border-bottom: 0;
+}
+
+body[data-page="dashboard"] .deadline-badge {
+    display: inline-block;
+    padding: 3px 7px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+@media (max-width: 1100px) {
+    body[data-page="dashboard"] .two-columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    body[data-page="dashboard"] #financial-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    body[data-page="dashboard"] #financial-metrics .metric {
+        grid-column: auto;
+    }
+
+    body[data-page="dashboard"] #financial-metrics .metric:last-child {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 480px) {
+    body[data-page="dashboard"] #financial-metrics {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    body[data-page="dashboard"] .metric {
+        padding: 14px;
+    }
+}

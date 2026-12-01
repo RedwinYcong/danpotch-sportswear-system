@@ -1,20 +1,57 @@
 .sidebar {
     width: 236px;
     flex-shrink: 0;
-    background: var(--navy);
+    background: var(--brand-black);
     color: var(--white);
     display: flex;
     flex-direction: column;
 }
 
+
 .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     color: var(--white);
     text-decoration: none;
+    padding: 20px 18px;
+    border-bottom: 1px solid #262626;
+}
+
+.brand-logo {
+    display: block;
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.brand-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.brand-title {
+    font-size: 15px;
     font-weight: 700;
     letter-spacing: 1px;
-    padding: 26px 20px;
-    border-bottom: 1px solid #415269;
+    line-height: 1.3;
 }
+
+.brand-subtitle {
+    color: #a3a3a3;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 2px;
+    line-height: 1.5;
+}
+
+.brand:focus-visible {
+    outline: 2px solid var(--brand-gold);
+    outline-offset: -3px;
+}
+
 
 .sidebar nav {
     padding: 14px 10px;
@@ -22,7 +59,7 @@
 
 .nav-link {
     display: block;
-    color: #dbe2e9;
+    color: #d4d4d4;
     text-decoration: none;
     padding: 10px 13px;
     margin-bottom: 3px;
@@ -30,14 +67,19 @@
     transition: background 180ms ease;
 }
 
-.nav-link:hover, .nav-link.active {
-    background: var(--dark-navy);
+
+.nav-link:hover {
+    background: #202020;
     color: var(--white);
 }
 
-.nav-link.active {
-    border-left: 3px solid #a8c1d4;
+.nav-link.active,
+.nav-link[aria-current="page"] {
+    background: var(--brand-gold);
+    color: var(--brand-black);
+    font-weight: 600;
 }
+
 
 .sidebar-foot {
     margin-top: auto;
@@ -127,21 +169,23 @@
 
 /* Between the full navigation and the <800px collapsible drawer, keep icons
    visible but compact so the sidebar does not dominate narrow workspaces. */
+
 @media (min-width: 801px) and (max-width: 1280px) {
     .sidebar { width: 68px; }
 
     .brand {
-        padding: 18px 0;
-        text-align: center;
-        font-size: 0;
-        letter-spacing: 0;
-        overflow: hidden;
+        justify-content: center;
+        padding: 20px 0;
+        gap: 0;
     }
 
-    .brand::after {
-        content: "J";
-        font-size: 16px;
-        font-weight: 700;
+    .brand-logo {
+        width: 32px;
+        height: 32px;
+    }
+
+    .brand-name {
+        display: none;
     }
 
     .sidebar nav { padding: 12px 6px; }
@@ -163,5 +207,60 @@
         margin: 0 6px 6px;
         padding: 10px 0;
         justify-content: center;
+    }
+}
+
+/* Sidebar accessibility */
+.sidebar .nav-link:focus-visible {
+    outline: 2px solid var(--brand-gold);
+    outline-offset: 2px;
+}
+
+.sidebar .nav-link.active:focus-visible,
+.sidebar .nav-link[aria-current="page"]:focus-visible {
+    outline-color: var(--white);
+}
+
+/* Final responsive sidebar layout */
+.sidebar-backdrop {
+    display: none;
+}
+
+@media screen and (min-width: 801px) {
+    .sidebar {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        height: 100dvh;
+        align-self: flex-start;
+    }
+}
+
+@media screen and (max-width: 800px) {
+    .sidebar {
+        z-index: 100;
+        max-width: 85vw;
+        box-shadow: 8px 0 30px rgba(0, 0, 0, 0.18);
+    }
+
+    .sidebar-backdrop:not([hidden]) {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.45);
+        z-index: 99;
+    }
+
+    .menu-toggle {
+        flex-shrink: 0;
+        min-width: 42px;
+        min-height: 42px;
+        font-size: 18px;
+    }
+}
+
+@media print {
+    .sidebar-backdrop {
+        display: none !important;
     }
 }

@@ -95,3 +95,196 @@ td button {
 #records td small {
     color: #b84b4b;
 }
+
+
+/* Phase 2: Orders semantic indicators */
+body[data-page="orders"] #records td .order-status-label {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: normal;
+}
+
+body[data-page="orders"] #records td .status-positive {
+    color: #245f3c;
+    background: #e7f4eb;
+}
+
+body[data-page="orders"] #records td .status-warning {
+    color: #8a5a00;
+    background: #fff3d6;
+}
+
+body[data-page="orders"] #records td .status-negative {
+    color: #842a2a;
+    background: #fbeaea;
+}
+
+body[data-page="orders"] #records td .status-neutral {
+    color: #52606d;
+    background: #f1f3f5;
+}
+
+/* Phase 2: Compact price adjustment history */
+body[data-page="orders"] #price-adjustments-panel {
+    padding: 0;
+}
+
+.price-history-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 20px;
+    cursor: pointer;
+    list-style: none;
+    border-radius: 8px;
+}
+
+.price-history-summary::-webkit-details-marker {
+    display: none;
+}
+
+.price-history-summary:hover {
+    background: #fafafa;
+}
+
+.price-history-summary:focus-visible {
+    outline: 2px solid var(--brand-gold);
+    outline-offset: -3px;
+}
+
+.price-history-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.price-history-title {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.price-history-count {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.price-history-chevron {
+    width: 9px;
+    height: 9px;
+    flex-shrink: 0;
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: rotate(45deg);
+}
+
+#price-history-details[open] .price-history-chevron {
+    transform: rotate(225deg);
+}
+
+.price-history-body {
+    border-top: 1px solid var(--border);
+    padding: 16px 20px;
+}
+
+.price-history-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.price-history-controls {
+    display: flex;
+    gap: 8px;
+}
+
+.price-history-controls button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+@media (max-width: 560px) {
+    .price-history-summary,
+    .price-history-body {
+        padding: 14px;
+    }
+}
+
+
+/* Phase 2: Orders table navigation */
+body[data-page="orders"] .table-wrap:has(#records) {
+    max-height: min(65vh, 680px);
+    overflow: auto;
+    scrollbar-width: auto;
+}
+
+body[data-page="orders"] .table-wrap:has(#records) thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f1f3f5;
+}
+
+body[data-page="orders"] .table-wrap:has(#records) th:last-child,
+body[data-page="orders"] #records td:last-child {
+    position: sticky;
+    right: 0;
+    background: var(--white);
+    border-left: 1px solid var(--border);
+    box-shadow: -3px 0 6px rgba(0, 0, 0, 0.04);
+}
+
+body[data-page="orders"] #records td:last-child {
+    z-index: 1;
+}
+
+body[data-page="orders"] .table-wrap:has(#records) thead th:last-child {
+    z-index: 3;
+    background: #f1f3f5;
+}
+
+body[data-page="orders"] #records tr:hover td:last-child {
+    background: #f7f9fa;
+}
+
+@media screen and (max-width: 1100px) {
+    body[data-page="orders"] #records td:last-child button {
+        display: block;
+        width: 100%;
+        margin: 3px 0;
+    }
+}
+
+@media screen and (max-width: 560px) {
+    body[data-page="orders"] .table-wrap:has(#records) th:last-child,
+    body[data-page="orders"] #records td:last-child {
+        right: auto;
+        box-shadow: none;
+    }
+
+    body[data-page="orders"] #records td:last-child {
+        position: static;
+    }
+}
+
+@media print {
+    body[data-page="orders"] .table-wrap:has(#records) {
+        max-height: none;
+        overflow: visible;
+    }
+
+    body[data-page="orders"] .table-wrap:has(#records) th,
+    body[data-page="orders"] #records td:last-child {
+        position: static;
+        box-shadow: none;
+    }
+}

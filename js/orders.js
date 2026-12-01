@@ -554,12 +554,26 @@ document.addEventListener("DOMContentLoaded", function () {
             balanceCell.appendChild(document.createElement("br"));
             const payment = document.createElement("small");
             payment.textContent = item.paymentStatus;
+            payment.className = "order-status-label";
+            payment.classList.add(
+                item.paymentStatus === "Fully Paid" ? "status-positive" :
+                item.paymentStatus === "Partially Paid" ? "status-warning" :
+                item.paymentStatus === "Unpaid" ? "status-negative" :
+                "status-neutral"
+            );
             balanceCell.appendChild(payment);
             const dueCell = cell(row, item.due);
             if (item.deadlinePriority) {
                 dueCell.appendChild(document.createElement("br"));
                 const deadline = document.createElement("small");
                 deadline.textContent = item.deadlinePriority;
+                deadline.className = "order-status-label";
+                deadline.classList.add(
+                    item.deadlinePriority === "On Schedule" ? "status-positive" :
+                    item.deadlinePriority === "Urgent" ? "status-warning" :
+                    item.deadlinePriority === "Overdue" ? "status-negative" :
+                    "status-neutral"
+                );
                 if (item.daysRemaining !== null) {
                     deadline.textContent += " (" + item.daysRemaining + " days)";
                 }
@@ -571,12 +585,14 @@ document.addEventListener("DOMContentLoaded", function () {
                 workflowStatusCell.appendChild(document.createElement("br"));
                 const adjustmentStatus = document.createElement("small");
                 adjustmentStatus.textContent = "Price adjustment pending";
+                adjustmentStatus.className = "order-status-label status-warning";
                 workflowStatusCell.appendChild(adjustmentStatus);
             }
 
             if (viewSelect.value === "deleted") {
                 const retained = document.createElement("small");
                 retained.textContent = "Retained until restored";
+                retained.className = "order-status-label status-neutral";
                 row.cells[0].appendChild(document.createElement("br"));
                 row.cells[0].appendChild(retained);
             }
@@ -666,11 +682,56 @@ document.addEventListener("DOMContentLoaded", function () {
         render();
     }
 
+    let priceHistoryPage = 1;
+    const priceHistoryPageSize = 5;
+
     function renderPriceAdjustmentRequests() {
         const tbody = document.getElementById("price-adjustment-records");
         priceAdjustmentsPanel.hidden = !(isOwner || isEmployee);
         tbody.replaceChildren();
-        priceAdjustmentRequests.forEach(function (request) {
+        // Sort a copy for presentation; preserve the complete request array.
+        const sortedRequests = priceAdjustmentRequests.slice().sort(function (a, b) {
+            return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+        });
+
+        const total = sortedRequests.length;
+        const pending = sortedRequests.filter(function (request) {
+            return request.status === "Pending";
+        }).length;
+
+        const totalPages = Math.max(1, Math.ceil(total / priceHistoryPageSize));
+        priceHistoryPage = Math.max(1, Math.min(priceHistoryPage, totalPages));
+
+        const start = (priceHistoryPage - 1) * priceHistoryPageSize;
+        const end = Math.min(start + priceHistoryPageSize, total);
+
+        document.getElementById("price-history-count").textContent =
+            priceAdjustmentRequestsLoaded
+                ? total + (total === 1 ? " request" : " requests") + " · " + pending + " pending"
+                : "Loading requests…";
+
+        const pagination = document.getElementById("price-history-pagination");
+        const previous = document.getElementById("price-history-prev");
+        const next = document.getElementById("price-history-next");
+
+        pagination.hidden = total <= priceHistoryPageSize;
+        previous.disabled = priceHistoryPage <= 1;
+        next.disabled = priceHistoryPage >= totalPages;
+
+        document.getElementById("price-history-page-info").textContent =
+            total ? "Showing " + (start + 1) + "–" + end + " of " + total + " requests" : "";
+
+        previous.onclick = function () {
+            priceHistoryPage--;
+            renderPriceAdjustmentRequests();
+        };
+
+        next.onclick = function () {
+            priceHistoryPage++;
+            renderPriceAdjustmentRequests();
+        };
+
+        sortedRequests.slice(start, end).forEach(function (request) {
             const row = document.createElement("tr");
             cell(row, request.id);
             cell(row, request.orderId);
@@ -721,73 +782,132 @@ document.addEventListener("DOMContentLoaded", function () {
                 "api/orders/index.php?id=" + encodeURIComponent(id),
                 "GET"
             );
+
             const item = data.order;
             const container = document.getElementById("detail-content");
+
             const deadline = item.deadlinePriority
                 ? item.deadlinePriority + " (" + item.daysRemaining + " days)"
                 : "Not calculated for this lifecycle/status";
-            // Production costs, labor rates, cost snapshots, and estimated
-            // profit are Owner-only and are absent from Employee responses.
-            const ownerLines = isOwner === true ? [
-                "Shorts cost snapshot: " + money(item.shortsCost),
-                "Upper jersey cost snapshot: " + money(item.upperJerseyCost),
-                "Cutting labor rate snapshot: " + money(item.cuttingLaborRate),
-                "Heat pressing labor rate snapshot: " + money(item.heatPressingLaborRate),
-                "Printing labor rate snapshot: " + money(item.printingLaborRate),
-                "Unit production cost: " + money(item.unitProductionCost),
-                "Estimated production cost: " + money(item.estimatedProductionCost),
-                "Estimated profit: " + money(item.estimatedProfit)
-            ] : [];
-            const lines = [
-                "Order: " + item.id,
-                "Customer: " + item.customerName + (item.customerPhone ? " — " + item.customerPhone : ""),
-                "Team: " + (item.team || ""),
-                "Product: " + item.productName + " — " + item.productCategory,
-                "Design: " + (item.design || ""),
-                "Sizes: " + (item.sizes || ""),
-                "Quantity: " + item.quantity + " configured units",
-                "Unit selling price: " + money(item.unitSellingPrice)
-            ].concat(ownerLines, [
-                "Gross amount: " + money(item.grossAmount),
-                "Discount type: " + item.discountType,
-                "Discount value: " + item.discountValue,
-                "Discount amount: " + money(item.discountAmount),
-                "Total amount: " + money(item.totalAmount),
-                "Down payment recorded: " + money(item.downPayment),
-                "Total payments received: " + money(item.paymentsReceived),
-                "Remaining balance: " + money(item.remainingBalance),
-                "Payment status: " + item.paymentStatus,
-                "Order status: " + item.status,
-                "Order date: " + item.date,
-                "Due date: " + item.due,
-                "Deadline: " + deadline,
-                "Lifecycle: " + item.lifecycle,
-                "Notes: " + (item.notes || "")
-            ]);
 
             container.replaceChildren();
-            lines.forEach(function (line) {
-                const paragraph = document.createElement("p");
-                paragraph.textContent = line;
-                container.appendChild(paragraph);
-            });
+
+            function addSection(title, fields) {
+                const section = document.createElement("section");
+                section.className = "record-detail-section";
+
+                const heading = document.createElement("h3");
+                heading.textContent = title;
+                section.appendChild(heading);
+
+                const grid = document.createElement("dl");
+                grid.className = "record-detail-grid";
+
+                fields.forEach(function (field) {
+                    const wrapper = document.createElement("div");
+                    wrapper.className = "record-detail-field";
+
+                    if (field[2]) {
+                        wrapper.classList.add("record-detail-wide");
+                    }
+
+                    const label = document.createElement("dt");
+                    label.textContent = field[0];
+
+                    const value = document.createElement("dd");
+                    value.textContent =
+                        field[1] === null ||
+                        field[1] === undefined ||
+                        field[1] === ""
+                            ? "—"
+                            : String(field[1]);
+
+                    wrapper.append(label, value);
+                    grid.appendChild(wrapper);
+                });
+
+                section.appendChild(grid);
+                container.appendChild(section);
+            }
+
+            addSection("Order Information", [
+                ["Order ID", item.id],
+                ["Customer", item.customerName +
+                    (item.customerPhone ? " — " + item.customerPhone : "")],
+                ["Team", item.team],
+                ["Product", item.productName + " — " + item.productCategory],
+                ["Quantity", item.quantity + " configured units"],
+                ["Size Breakdown", item.sizes],
+                ["Design Description", item.design, true]
+            ]);
+
+            addSection("Pricing and Payment Summary", [
+                ["Unit selling price", money(item.unitSellingPrice)],
+                ["Gross amount", money(item.grossAmount)],
+                ["Discount type", item.discountType],
+                ["Discount value", item.discountValue],
+                ["Discount amount", money(item.discountAmount)],
+                ["Total amount", money(item.totalAmount)],
+                ["Down payment recorded", money(item.downPayment)],
+                ["Total payments received", money(item.paymentsReceived)],
+                ["Remaining balance", money(item.remainingBalance)],
+                ["Payment status", item.paymentStatus]
+            ]);
+
+            // Preserve strict Owner-only financial visibility.
+            if (isOwner === true) {
+                addSection("Production Cost and Profit — Owner Only", [
+                    ["Shorts cost snapshot", money(item.shortsCost)],
+                    ["Upper jersey cost snapshot", money(item.upperJerseyCost)],
+                    ["Cutting labor rate snapshot", money(item.cuttingLaborRate)],
+                    ["Heat pressing labor rate snapshot", money(item.heatPressingLaborRate)],
+                    ["Printing labor rate snapshot", money(item.printingLaborRate)],
+                    ["Unit production cost", money(item.unitProductionCost)],
+                    ["Estimated production cost", money(item.estimatedProductionCost)],
+                    ["Estimated profit", money(item.estimatedProfit)]
+                ]);
+            }
+
+            addSection("Schedule and Order Status", [
+                ["Order status", item.status],
+                ["Lifecycle", item.lifecycle],
+                ["Order date", item.date],
+                ["Due date", item.due],
+                ["Deadline", deadline, true]
+            ]);
+
+            addSection("Notes", [
+                ["Order notes", item.notes, true]
+            ]);
+
+            const history = document.createElement("section");
+            history.className = "record-detail-section";
+
             const heading = document.createElement("h3");
             heading.textContent = "Status History";
-            container.appendChild(heading);
+            history.appendChild(heading);
+
             if (item.statusHistory.length === 0) {
                 const paragraph = document.createElement("p");
                 paragraph.textContent = "No status history recorded.";
-                container.appendChild(paragraph);
+                history.appendChild(paragraph);
             } else {
                 item.statusHistory.forEach(function (entry) {
                     const paragraph = document.createElement("p");
+                    paragraph.className = "record-history-entry";
+
                     const previous = entry.previousStatus || "Initial status";
                     const actor = entry.changedByName || entry.changedBy || "System";
-                    paragraph.textContent = entry.changedAt + ": " + previous + " → " +
-                        entry.newStatus + " by " + actor + (entry.notes ? " — " + entry.notes : "");
-                    container.appendChild(paragraph);
+
+                    paragraph.textContent = entry.changedAt + ": " +
+                        previous + " → " + entry.newStatus + " by " +
+                        actor + (entry.notes ? " — " + entry.notes : "");
+
+                    history.appendChild(paragraph);
                 });
             }
+
+            container.appendChild(history);
             detail.showModal();
         } catch (error) {
             handleError(error);
