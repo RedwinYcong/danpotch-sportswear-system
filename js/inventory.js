@@ -181,8 +181,13 @@ document.addEventListener("DOMContentLoaded", function () {
             cell(row, item.minimumQuantity + " " + item.unit);
             cell(row, item.unitCost);
             const outOfStock = isZeroQuantity(item.quantity);
-            const statusCell = cell(row, outOfStock ? "Out of Stock" : (item.lowStock ? "Low Stock" : "In Stock"));
-            statusCell.className = (outOfStock || item.lowStock) ? "status low" : "status good";
+            const statusCell = document.createElement("td");
+            const statusBadge = document.createElement("span");
+            statusBadge.textContent = outOfStock ? "Out of Stock" : (item.lowStock ? "Low Stock" : "In Stock");
+            statusBadge.className = (outOfStock || item.lowStock) ? "status low" : "status good";
+            statusCell.style.verticalAlign = "middle";
+            statusCell.appendChild(statusBadge);
+            row.appendChild(statusCell);
             const actions = document.createElement("td");
             actionButton(actions, "View", function () { openMaterialDetail(item.id); });
             actionButton(actions, "Edit", function () { openEditor(item); });
@@ -693,10 +698,25 @@ document.addEventListener("DOMContentLoaded", function () {
     async function refreshAll(options) {
         const throwOnFailure = !!(options && options.throwOnFailure);
         const generation = ++materialGeneration;
-        const data = await DanpotchAuth.request("api/inventory/materials.php", "GET");
+        const loadingState = byId("loading-state");
+        loadingState.textContent = "Loading materials…";
+        loadingState.hidden = false;
+
+        let data;
+        try {
+            data = await DanpotchAuth.request("api/inventory/materials.php", "GET");
+        } catch (error) {
+            if (generation === materialGeneration) {
+                loadingState.textContent = "Materials could not be loaded. Use Refresh Data to retry.";
+                loadingState.hidden = false;
+            }
+            throw error;
+        }
+
         if (generation !== materialGeneration) return false;
         materials = data.materials || [];
         renderMaterials();
+        loadingState.hidden = true;
         fillMovementFilter();
         updateAddRuleState();
         const movementsOk = await loadMovements({ throwOnFailure: throwOnFailure });
