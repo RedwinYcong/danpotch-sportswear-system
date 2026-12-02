@@ -444,36 +444,81 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         if (generation !== detailGeneration) return;
 
-        detailContent.replaceChildren();
-        const lines = [
-            "Payment: " + item.id,
-            "Order: " + item.orderId,
-            "Payment type: " + (item.paymentType || "Unavailable"),
-            "Customer: " + (order && order.customerName ? order.customerName : "Unavailable"),
-            "Order status: " + (order && order.status ? order.status : "Unavailable"),
-            "Order lifecycle: " + (order && order.lifecycle ? order.lifecycle : "Unavailable"),
-            "Payment date: " + (item.date || "Unavailable"),
-            "Payment amount (historical transaction): " + money(item.amount),
-            "Payment method: " + (item.method || "Unavailable"),
-            "Reference number: " + (item.referenceNumber || "—"),
-            "Notes: " + (item.notes || "—"),
-            "Recorded by: " + (item.recordedByName || item.recordedBy || "Unavailable"),
-            "Current remaining balance on order (server-calculated): " +
-                (order ? money(order.remainingBalance) : "Unavailable"),
-            "Total payments received on order (server-calculated): " +
-                (order ? money(order.paymentsReceived) : "Unavailable"),
-            "Recorded at: " + (item.createdAt || "Unavailable"),
-            "Last updated: " + (item.updatedAt || "Unavailable")
-        ];
-        if (!order || lookupFailed) {
-            lines.push("Order details are unavailable for this historical payment; " +
-                "only the recorded payment fields are shown.");
+
+        const container = detailContent;
+        container.replaceChildren();
+
+        function addSection(title, fields) {
+            const section = document.createElement("section");
+            section.className = "record-detail-section";
+
+            const heading = document.createElement("h3");
+            heading.textContent = title;
+            section.appendChild(heading);
+
+            const grid = document.createElement("dl");
+            grid.className = "record-detail-grid";
+
+            fields.forEach(function (field) {
+                const wrapper = document.createElement("div");
+                wrapper.className = "record-detail-field";
+
+                if (field[2]) {
+                    wrapper.classList.add("record-detail-wide");
+                }
+
+                const label = document.createElement("dt");
+                label.textContent = field[0];
+
+                const value = document.createElement("dd");
+                value.textContent =
+                    field[1] === null ||
+                    field[1] === undefined ||
+                    field[1] === ""
+                        ? "—" : String(field[1]);
+
+                wrapper.append(label, value);
+                grid.appendChild(wrapper);
+            });
+
+            section.appendChild(grid);
+            container.appendChild(section);
         }
-        lines.forEach(function (line) {
-            const paragraph = document.createElement("p");
-            paragraph.textContent = line;
-            detailContent.appendChild(paragraph);
-        });
+
+        addSection("Payment Information", [
+            ["Payment", item.id],
+            ["Payment type", item.paymentType || "Unavailable"],
+            ["Payment date", item.date || "Unavailable"],
+            ["Payment amount (historical transaction)", money(item.amount)],
+            ["Payment method", item.method || "Unavailable"],
+            ["Reference number", item.referenceNumber || "—"]
+        ]);
+
+        addSection("Associated Order", [
+            ["Order", item.orderId],
+            ["Customer", order && order.customerName ? order.customerName : "Unavailable"],
+            ["Order status", order && order.status ? order.status : "Unavailable"],
+            ["Order lifecycle", order && order.lifecycle ? order.lifecycle : "Unavailable"]
+        ]);
+
+        addSection("Current Order Balances — Server-calculated", [
+            ["Current remaining balance on order", order ? money(order.remainingBalance) : "Unavailable"],
+            ["Total payments received on order", order ? money(order.paymentsReceived) : "Unavailable"]
+        ]);
+
+        if (!order || lookupFailed) {
+            addSection("Order Information Notice", [
+                ["Availability", "Order details are unavailable for this historical payment; only the recorded payment fields are shown.", true]
+            ]);
+        }
+
+        addSection("Audit Details", [
+            ["Recorded by", item.recordedByName || item.recordedBy || "Unavailable"],
+            ["Recorded at", item.createdAt || "Unavailable"],
+            ["Last updated", item.updatedAt || "Unavailable"],
+            ["Notes", item.notes || "—", true]
+        ]);
+
         detail.showModal();
     }
 

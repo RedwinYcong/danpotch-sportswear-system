@@ -85,13 +85,20 @@ document.addEventListener("DOMContentLoaded", function () {
                 <h2 id="lineup-title">Manage Jersey Lineup</h2>
                 <button type="button" id="lineup-close">Close</button>
             </div>
-            <div style="margin: 16px 0;">
+            <nav class="lineup-navigation" aria-label="Lineup sections">
+                <button type="button" data-lineup-target="lineup-add-section">Add Player</button>
+                <button type="button" data-lineup-target="lineup-table-section">Player Lineup</button>
+                <button type="button" data-lineup-target="lineup-verification-section">Verification</button>
+            </nav>
+            <div class="lineup-editor-content">
+            <div class="lineup-section">
                 <label for="lineup-order">Select Order</label>
                 <select id="lineup-order" style="width: 100%; padding: 10px;"></select>
             </div>
-            <div id="lineup-summary" style="margin: 16px 0;"></div>
+            <div id="lineup-summary" class="lineup-summary" aria-live="polite"></div>
             <p id="lineup-state" class="error" role="alert"></p>
             <p><button type="button" id="reload-lineup" hidden>Retry Loading Line-up</button></p>
+            <section class="lineup-section" id="lineup-add-section">
             <h3>Add Player</h3>
             <div class="form-grid">
                 <label>Player Name <input id="player-name" maxlength="60"></label>
@@ -109,15 +116,17 @@ document.addEventListener("DOMContentLoaded", function () {
             </div>
             <p id="entry-error" class="error" role="alert"></p>
             <button type="button" class="primary" id="entry-add">Add Player</button>
-            <hr style="margin: 24px 0;">
-            <h3>Bulk Player Entry</h3>
+            </section>
+            <details class="lineup-section lineup-bulk">
+                <summary>Bulk Player Entry</summary>
             <p>Enter one jersey per line using: Player Name, Jersey Number, Size</p>
             <textarea id="bulk-players" rows="7"
                 placeholder="Juan Dela Cruz, 007, M&#10;Maria Santos, 12, L"
                 style="width: 100%; padding: 12px;"></textarea>
             <p id="bulk-error" class="error" role="alert"></p>
             <button type="button" class="primary" id="bulk-save">Add All Players</button>
-            <hr style="margin: 24px 0;">
+            </details>
+            <section class="lineup-section" id="lineup-table-section">
             <h3>Order Lineup</h3>
             <div class="table-wrap">
                 <table>
@@ -126,11 +135,15 @@ document.addEventListener("DOMContentLoaded", function () {
                 </table>
             </div>
             <p id="lineup-empty" class="empty" hidden>No players added yet.</p>
-            <div style="margin-top: 24px;">
+            </section>
+            <section class="lineup-section" id="lineup-verification-section">
                 <h3>Pre-Print Verification</h3>
+                <div class="lineup-review-summary">
                 <p id="verification-status"></p>
                 <p id="sheet-eligibility"></p>
                 <p id="approval-eligibility"></p>
+                </div>
+                <div class="lineup-checklist">
                 <label style="display: block; margin: 12px 0;">
                     <input type="checkbox" id="verify-name"> All player names are correct
                 </label>
@@ -147,14 +160,27 @@ document.addEventListener("DOMContentLoaded", function () {
                     <input type="checkbox" id="customer-confirmed-box">
                     The customer confirmed this line-up outside the system
                 </label>
+                </div>
                 <p id="verification-error" class="error" role="alert"></p>
+                <div class="lineup-verification-actions">
                 <button type="button" id="verify-all">Validate Lineup</button>
                 <button type="button" id="confirm-customer">Record Customer Confirmation</button>
                 <button type="button" id="print-sheet" disabled>Print Confirmation Sheet</button>
                 <button type="button" class="primary" id="approve-print" hidden>Approve for Printing</button>
+                </div>
+            </section>
             </div>
         `;
         dialog.appendChild(panel);
+
+        panel.querySelectorAll("[data-lineup-target]").forEach(function (button) {
+            button.addEventListener("click", function () {
+                const target = document.getElementById(button.dataset.lineupTarget);
+                if (target) {
+                    target.scrollIntoView({ block: "start" });
+                }
+            });
+        });
 
         return {
             title: document.getElementById("lineup-title"),
@@ -485,11 +511,37 @@ document.addEventListener("DOMContentLoaded", function () {
         const status = review.status || summary.status || "Draft";
 
         editor.title.textContent = order.id + " — " + (order.team || order.customerName || "—");
-        editor.summary.textContent =
-            "Quantity: " + summary.expectedQuantity +
-            " | Entries: " + summary.entryCount +
-            " | Missing: " + summary.missingCount +
-            " | Review: " + status;
+        editor.summary.replaceChildren();
+
+        [
+            ["Order quantity", summary.expectedQuantity],
+            ["Lineup entries", summary.entryCount],
+            ["Missing entries", summary.missingCount],
+            ["Review status", status]
+        ].forEach(function (field) {
+            const card = document.createElement("div");
+            card.className = "lineup-summary-card";
+
+            const label = document.createElement("span");
+            label.textContent = field[0];
+
+            const value = document.createElement("strong");
+            value.textContent = field[1] === undefined || field[1] === null
+                ? "—" : String(field[1]);
+
+            if (field[0] === "Missing entries") {
+                value.className = Number(field[1]) === 0
+                    ? "lineup-positive" : "lineup-warning";
+            }
+
+            if (field[0] === "Review status") {
+                value.className = status === "Draft"
+                    ? "lineup-warning" : "lineup-positive";
+            }
+
+            card.append(label, value);
+            editor.summary.appendChild(card);
+        });
         if (summary.readOnly === true) {
             const released = ["In Production", "Quality Checking", "Ready for Pickup"]
                 .includes(order.status);
@@ -498,13 +550,25 @@ document.addEventListener("DOMContentLoaded", function () {
                 : released
                     ? "This order has been released to production and its line-up is read-only."
                     : "This order is completed and is read-only.";
-            editor.summary.textContent += " | " + reason + " Modifications are unavailable.";
+            const notice = document.createElement("p");
+            notice.className = "lineup-readonly";
+            notice.textContent = reason + " Modifications are unavailable.";
+            editor.summary.appendChild(notice);
         }
         editor.verificationStatus.textContent = "Review status: " + status;
         editor.sheetEligibility.textContent =
             "Confirmation sheet: " + (summary.confirmationSheetEligible ? "available" : "not available");
         editor.approvalEligibility.textContent =
             "Production approval: " + (summary.productionApprovalEligible ? "approved" : "not approved");
+        editor.verificationStatus.className = status === "Draft"
+            ? "lineup-warning" : "lineup-positive";
+
+        editor.sheetEligibility.className = summary.confirmationSheetEligible
+            ? "lineup-positive" : "lineup-neutral";
+
+        editor.approvalEligibility.className = summary.productionApprovalEligible
+            ? "lineup-positive" : "lineup-warning";
+
         editor.state.textContent = (summary.validationErrors || []).length
             ? "Validation issues: " + summary.validationErrors.join(" ")
             : "";
@@ -562,6 +626,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (!dialog.open) {
             dialog.showModal();
+            dialog.scrollTop = 0;
         }
         loadLineup(selectedOrderId, epoch);
     }
@@ -751,10 +816,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const form = document.createElement("form");
         form.id = "player-edit-form";
-        form.style.padding = "20px";
-        form.style.margin = "20px 0";
-        form.style.border = "1px solid #d1d5db";
-        form.style.borderRadius = "10px";
+        form.className = "lineup-edit-form";
 
         const title = document.createElement("h3");
         title.textContent = "Edit Jersey Player";
@@ -1006,6 +1068,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const table = document.createElement("table");
         const head = document.createElement("thead");
+
+        const referenceRow = document.createElement("tr");
+        const reference = document.createElement("th");
+        reference.colSpan = 4;
+        reference.className = "sheet-order-reference";
+        reference.textContent = "Order: " + printValue(data.order.id);
+        referenceRow.appendChild(reference);
+        head.appendChild(referenceRow);
+
         const headRow = document.createElement("tr");
         ["No.", "Player Name", "Jersey Number", "Size"].forEach(function (label) {
             const th = document.createElement("th");
@@ -1039,7 +1110,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const signatures = document.createElement("div");
         signatures.className = "sheet-signatures";
-        ["Customer Signature: ______________________________", "Date: ______________________"]
+        ["Customer Signature", "Date"]
             .forEach(function (label) {
                 const line = document.createElement("p");
                 line.className = "signature-line";

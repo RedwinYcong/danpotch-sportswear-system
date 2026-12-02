@@ -117,29 +117,66 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function showDetail(item) {
         const container = document.getElementById("detail-content");
-        const lines = [
-            "Product: " + item.name,
-            "Category: " + item.category,
-            "Selling price per unit: " + money(item.sellingPrice)
-        ];
-        if (isOwner === true) {
-            lines.push(
-                "Shorts cost: " + money(item.shortsCost),
-                "Upper jersey cost: " + money(item.upperJerseyCost),
-                "Cutting labor rate: " + money(item.cuttingLaborRate),
-                "Heat pressing labor rate: " + money(item.heatPressingLaborRate),
-                "Printing labor rate: " + money(item.printingLaborRate),
-                "Total unit production cost: " + money(item.unitCost),
-                "Estimated profit per unit: " + money(item.profitPerUnit)
-            );
+        container.replaceChildren();
+
+        function addSection(title, fields) {
+            const section = document.createElement("section");
+            section.className = "record-detail-section";
+
+            const heading = document.createElement("h3");
+            heading.textContent = title;
+            section.appendChild(heading);
+
+            const grid = document.createElement("dl");
+            grid.className = "record-detail-grid";
+
+            fields.forEach(function (field) {
+                const wrapper = document.createElement("div");
+                wrapper.className = "record-detail-field";
+
+                if (field[2]) {
+                    wrapper.classList.add("record-detail-wide");
+                }
+
+                const label = document.createElement("dt");
+                label.textContent = field[0];
+
+                const value = document.createElement("dd");
+                value.textContent =
+                    field[1] === null ||
+                    field[1] === undefined ||
+                    field[1] === ""
+                        ? "—" : String(field[1]);
+
+                wrapper.append(label, value);
+                grid.appendChild(wrapper);
+            });
+
+            section.appendChild(grid);
+            container.appendChild(section);
         }
 
-        container.replaceChildren();
-        lines.forEach(function (line) {
-            const paragraph = document.createElement("p");
-            paragraph.textContent = line;
-            container.appendChild(paragraph);
-        });
+        addSection("Product Information", [
+            ["Product", item.name],
+            ["Category", item.category],
+            ["Selling price per unit", money(item.sellingPrice), true]
+        ]);
+
+        if (isOwner === true) {
+            addSection("Production Costs — Owner Only", [
+                ["Shorts cost", money(item.shortsCost)],
+                ["Upper jersey cost", money(item.upperJerseyCost)],
+                ["Cutting labor rate", money(item.cuttingLaborRate)],
+                ["Heat pressing labor rate", money(item.heatPressingLaborRate)],
+                ["Printing labor rate", money(item.printingLaborRate)]
+            ]);
+
+            addSection("Cost and Profit Summary — Owner Only", [
+                ["Total unit production cost", money(item.unitCost)],
+                ["Estimated profit per unit", money(item.profitPerUnit)]
+            ]);
+        }
+
         detail.showModal();
     }
 

@@ -199,22 +199,61 @@ document.addEventListener("DOMContentLoaded", function () {
             notify("Material not found.");
             return;
         }
+
         const container = byId("detail-content");
         container.replaceChildren();
-        [
+
+        function addSection(title, fields) {
+            const section = document.createElement("section");
+            section.className = "record-detail-section";
+
+            const heading = document.createElement("h3");
+            heading.textContent = title;
+            section.appendChild(heading);
+
+            const grid = document.createElement("dl");
+            grid.className = "record-detail-grid";
+
+            fields.forEach(function (field) {
+                const wrapper = document.createElement("div");
+                wrapper.className = "record-detail-field";
+
+                if (field[2]) {
+                    wrapper.classList.add("record-detail-wide");
+                }
+
+                const label = document.createElement("dt");
+                label.textContent = field[0];
+
+                const value = document.createElement("dd");
+                value.textContent =
+                    field[1] === null ||
+                    field[1] === undefined ||
+                    field[1] === ""
+                        ? "—" : String(field[1]);
+
+                wrapper.append(label, value);
+                grid.appendChild(wrapper);
+            });
+
+            section.appendChild(grid);
+            container.appendChild(section);
+        }
+
+        addSection("Material Information", [
             ["ID", item.id],
             ["Material", item.name],
             ["Category", item.category || "—"],
+            ["Supplier", item.supplier || "—"]
+        ]);
+
+        addSection("Stock Levels and Cost", [
             ["Available", item.quantity + " " + item.unit],
             ["Minimum quantity", item.minimumQuantity + " " + item.unit],
             ["Unit cost", item.unitCost],
-            ["Supplier", item.supplier || "—"],
             ["Low stock", item.lowStock ? "Yes" : "No"]
-        ].forEach(function (pair) {
-            const line = document.createElement("p");
-            line.textContent = pair[0] + ": " + pair[1];
-            container.appendChild(line);
-        });
+        ]);
+
         byId("detail-dialog").showModal();
     }
 
@@ -547,23 +586,64 @@ document.addEventListener("DOMContentLoaded", function () {
     function openMovementDetail(movement) {
         const container = byId("movement-detail-content");
         container.replaceChildren();
-        [
+
+        function addSection(title, fields) {
+            const section = document.createElement("section");
+            section.className = "record-detail-section";
+
+            const heading = document.createElement("h3");
+            heading.textContent = title;
+            section.appendChild(heading);
+
+            const grid = document.createElement("dl");
+            grid.className = "record-detail-grid";
+
+            fields.forEach(function (field) {
+                const wrapper = document.createElement("div");
+                wrapper.className = "record-detail-field";
+
+                if (field[2]) {
+                    wrapper.classList.add("record-detail-wide");
+                }
+
+                const label = document.createElement("dt");
+                label.textContent = field[0];
+
+                const value = document.createElement("dd");
+                value.textContent =
+                    field[1] === null ||
+                    field[1] === undefined ||
+                    field[1] === ""
+                        ? "—" : String(field[1]);
+
+                wrapper.append(label, value);
+                grid.appendChild(wrapper);
+            });
+
+            section.appendChild(grid);
+            container.appendChild(section);
+        }
+
+        addSection("Movement Information", [
             ["ID", movement.id],
             ["Material", materialName(movement.materialId) + " (" + movement.materialId + ")"],
             ["Type", movement.movementType],
             ["Change", movement.quantityDelta],
-            ["Remaining stock", movement.quantityAfter],
+            ["Remaining stock", movement.quantityAfter]
+        ]);
+
+        addSection("Associated Order and Production", [
             ["Order", movement.orderId || "—"],
             ["Production task", movement.productionTaskId || "—"],
-            ["Deduction key", movement.deductionKey || "—"],
+            ["Deduction key", movement.deductionKey || "—", true]
+        ]);
+
+        addSection("Audit Details", [
             ["Actor", movement.recordedBy || "—"],
-            ["Reason", movement.reason || "—"],
-            ["Recorded at", movement.occurredAt]
-        ].forEach(function (pair) {
-            const line = document.createElement("p");
-            line.textContent = pair[0] + ": " + pair[1];
-            container.appendChild(line);
-        });
+            ["Recorded at", movement.occurredAt],
+            ["Reason", movement.reason || "—", true]
+        ]);
+
         boundMovementId = movement.id;
         byId("movement-detail-dialog").showModal();
     }

@@ -172,7 +172,8 @@ body[data-page="orders"] #field-sizes::placeholder {
     margin: 0;
 }
 
-.record-detail-dialog #detail-content {
+.record-detail-dialog #detail-content,
+.record-detail-dialog #movement-detail-content {
     padding: 20px 22px;
     background: var(--background);
 }
@@ -247,11 +248,26 @@ body[data-page="orders"] #field-sizes::placeholder {
     }
 
     .record-detail-dialog .dialog-heading,
-    .record-detail-dialog #detail-content {
+    .record-detail-dialog #detail-content,
+.record-detail-dialog #movement-detail-content {
         padding: 14px;
     }
 
     .record-detail-section {
         padding: 12px;
     }
+}
+
+
+/* Phase 3: Shared record history layout */
+.record-order-history {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+}
+
+.record-order-history span:last-child {
+    font-variant-numeric: tabular-nums;
 }

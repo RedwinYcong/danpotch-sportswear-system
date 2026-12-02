@@ -502,3 +502,819 @@ body[data-page="reports"] #report-error {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+
+/* Phase 3: Production visual refinement */
+.production-detail-dialog {
+    width: min(1100px, calc(100% - 28px));
+    max-height: 90vh;
+    padding: 0;
+    border-radius: 10px;
+    scroll-padding-top: 85px;
+    scroll-padding-bottom: 75px;
+}
+
+.production-detail-dialog > .dialog-heading {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 16px 22px;
+    margin: 0;
+    background: var(--white);
+    border-bottom: 1px solid var(--border);
+}
+
+.production-detail-dialog > .dialog-heading h2 {
+    margin: 0;
+    font-size: 19px;
+    overflow-wrap: anywhere;
+}
+
+.production-detail-dialog > #detail-content {
+    padding: 20px;
+    background: var(--background);
+    display: grid;
+    gap: 14px;
+}
+
+.production-detail-dialog > .dialog-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--white);
+    border-top: 1px solid var(--border);
+    padding: 12px 20px;
+    margin: 0;
+}
+
+.production-detail-dialog .prod-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+}
+
+.production-detail-dialog .prod-task,
+.production-detail-dialog .prod-summary {
+    min-width: 0;
+    background: var(--white);
+    border-radius: 8px;
+    padding: 16px;
+}
+
+.production-detail-dialog h3 {
+    font-size: 15px;
+    padding-left: 10px;
+    border-left: 3px solid var(--brand-gold);
+}
+
+.production-detail-dialog h4 {
+    font-size: 13px;
+    margin: 18px 0 8px;
+}
+
+.production-detail-dialog .record-detail-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.production-detail-dialog progress {
+    display: block;
+    width: 100%;
+    height: 10px;
+    margin: 12px 0;
+    accent-color: var(--brand-gold);
+}
+
+.production-detail-dialog .prod-actions,
+.production-detail-dialog .prod-section-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+}
+
+.production-detail-dialog .prod-actions button {
+    background: var(--brand-gold);
+    color: var(--brand-black);
+}
+
+.production-detail-dialog .prod-section-nav {
+    padding: 10px;
+    border: 1px solid var(--border);
+    background: var(--white);
+    border-radius: 6px;
+}
+
+.production-detail-dialog .prod-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+}
+
+.production-detail-dialog .prod-table-wrap table {
+    width: 100%;
+    min-width: 100%;
+    font-size: 13px;
+}
+
+.production-detail-dialog .prod-table-wrap th,
+.production-detail-dialog .prod-table-wrap td {
+    padding: 9px 10px;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.production-detail-dialog .prod-table-wrap th {
+    background: #f1f3f5;
+}
+
+.production-detail-dialog .prod-total-card {
+    display: grid;
+    gap: 6px;
+    padding: 16px;
+    background: #f8f9fa;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--brand-gold);
+    border-radius: 6px;
+}
+
+.production-detail-dialog .prod-total-card strong {
+    font-size: 24px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.production-detail-dialog #production-detail-message {
+    padding: 10px 20px;
+    margin: 0;
+}
+
+.production-detail-dialog #production-detail-message:empty {
+    display: none;
+}
+
+body[data-page="production"] .table-wrap:has(#records) {
+    max-height: min(65vh, 680px);
+    overflow: auto;
+}
+
+body[data-page="production"] .table-wrap:has(#records) thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f1f3f5;
+}
+
+body[data-page="production"] #records td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--white);
+    border-left: 1px solid var(--border);
+}
+
+body[data-page="production"] .table-wrap:has(#records) thead th:last-child {
+    right: 0;
+    z-index: 3;
+}
+
+@media screen and (max-width: 800px) {
+    .production-detail-dialog .record-detail-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media screen and (max-width: 560px) {
+    .production-detail-dialog .record-detail-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .production-detail-dialog > #detail-content,
+    .production-detail-dialog > .dialog-heading,
+    .production-detail-dialog > .dialog-actions {
+        padding: 12px;
+    }
+
+    .production-detail-dialog .prod-task,
+    .production-detail-dialog .prod-summary {
+        padding: 12px;
+    }
+
+    body[data-page="production"] #records td:last-child {
+        position: static;
+    }
+
+    body[data-page="production"] .table-wrap:has(#records) thead th:last-child {
+        right: auto;
+    }
+}
+
+
+/* Phase 3: Jersey Designs refinement */
+
+@media screen {
+    .lineup-editor-dialog {
+        width: min(1000px, calc(100% - 28px));
+        max-height: 90vh;
+        padding: 0;
+        border-radius: 10px;
+        scroll-padding-top: 150px;
+    }
+
+    .lineup-editor-dialog .dialog-heading {
+        position: sticky;
+        top: 0;
+        z-index: 6;
+        padding: 14px 20px;
+        margin: 0;
+        background: var(--white);
+        border-bottom: 1px solid var(--border);
+    }
+
+    .lineup-editor-dialog .dialog-heading h2 {
+        font-size: 18px;
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .lineup-navigation {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 20px;
+        background: var(--white);
+        border-bottom: 1px solid var(--border);
+    }
+
+    .lineup-editor-content {
+        display: grid;
+        gap: 14px;
+        padding: 18px;
+        background: var(--background);
+    }
+
+    .lineup-editor-content > p {
+        margin: 0;
+    }
+
+    .lineup-editor-content > p:empty,
+    .lineup-editor-dialog p.error:empty {
+        display: none;
+    }
+
+    .lineup-editor-content > p:has(#reload-lineup[hidden]) {
+        display: none;
+    }
+
+    .lineup-section {
+        min-width: 0;
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--white);
+        scroll-margin-top: 12px;
+    }
+
+    .lineup-section h3 {
+        font-size: 15px;
+        margin: 0 0 14px;
+        padding-left: 10px;
+        border-left: 3px solid var(--brand-gold);
+    }
+
+    .lineup-section .form-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .lineup-summary {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 14px;
+    }
+
+    .lineup-summary-card {
+        min-width: 0;
+        display: grid;
+        gap: 6px;
+        padding: 12px;
+        background: #f8f9fa;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+    }
+
+    .lineup-summary-card span {
+        color: var(--muted);
+        font-size: 12px;
+    }
+
+    .lineup-summary-card strong {
+        font-size: 18px;
+        overflow-wrap: anywhere;
+    }
+
+    .lineup-positive {
+        color: #245f3c;
+    }
+
+    .lineup-warning {
+        color: #8a5a00;
+    }
+
+    .lineup-neutral {
+        color: var(--muted);
+    }
+
+    .lineup-readonly {
+        grid-column: 1 / -1;
+        margin: 0;
+        padding: 12px;
+        background: #fff3d6;
+        color: #785100;
+        border-radius: 5px;
+    }
+
+    .lineup-bulk summary {
+        cursor: pointer;
+        font-weight: 600;
+        padding: 3px 0;
+    }
+
+    .lineup-bulk[open] summary {
+        margin-bottom: 14px;
+    }
+
+    #lineup-table-section .table-wrap {
+        max-height: min(48vh, 460px);
+        overflow: auto;
+    }
+
+    #lineup-table-section thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f1f3f5;
+    }
+
+    #lineup-table-section td {
+        vertical-align: middle;
+    }
+
+    #lineup-table-section td:last-child {
+        white-space: nowrap;
+    }
+
+    .lineup-review-summary {
+        display: grid;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+
+    .lineup-review-summary p {
+        margin: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        background: #f8f9fa;
+        border-radius: 5px;
+    }
+
+    .lineup-checklist {
+        display: grid;
+        gap: 8px;
+    }
+
+    .lineup-checklist label {
+        margin: 0 !important;
+        padding: 10px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+    }
+
+    .lineup-checklist input[type="checkbox"] {
+        width: auto;
+        margin-right: 6px;
+        accent-color: var(--brand-gold);
+    }
+
+    .lineup-verification-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 16px;
+    }
+
+    .lineup-edit-form {
+        padding: 16px;
+        margin: 14px 0;
+        background: #f8f9fa;
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--brand-gold);
+        border-radius: 6px;
+    }
+
+    .lineup-edit-form button {
+        margin: 8px 8px 0 0;
+    }
+
+    body[data-page="designs"] #orders-panel .table-wrap {
+        max-height: min(65vh, 680px);
+        overflow: auto;
+    }
+
+    body[data-page="designs"] #orders-panel thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f1f3f5;
+    }
+
+    body[data-page="designs"] #records td:last-child {
+        position: sticky;
+        right: 0;
+        z-index: 1;
+        background: var(--white);
+        border-left: 1px solid var(--border);
+    }
+
+    body[data-page="designs"] #orders-panel thead th:last-child {
+        right: 0;
+        z-index: 3;
+    }
+}
+
+@media screen and (max-width: 800px) {
+    .lineup-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .lineup-section .form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media screen and (max-width: 560px) {
+    .lineup-editor-content {
+        padding: 10px;
+    }
+
+    .lineup-section {
+        padding: 12px;
+    }
+
+    .lineup-editor-dialog .dialog-heading,
+    .lineup-navigation {
+        padding: 10px 12px;
+    }
+
+    .lineup-summary-card strong {
+        font-size: 15px;
+    }
+
+    .lineup-verification-actions button {
+        width: 100%;
+    }
+
+    body[data-page="designs"] #records td:last-child {
+        position: static;
+    }
+
+    body[data-page="designs"] #orders-panel thead th:last-child {
+        right: auto;
+    }
+}
+
+@media print {
+    body.printing-sheet .lineup-sheet {
+        font-size: 10pt;
+    }
+
+    body.printing-sheet .lineup-sheet h2 {
+        margin: 3mm 0;
+    }
+
+    body.printing-sheet .lineup-sheet .sheet-order-reference {
+        font-size: 10pt;
+        text-align: left;
+    }
+
+    body.printing-sheet .lineup-sheet .sheet-signatures {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12mm;
+        margin-top: 8mm;
+        break-inside: avoid;
+    }
+
+    body.printing-sheet .lineup-sheet .signature-line {
+        flex: 1;
+        margin-top: 12mm;
+        padding-top: 2mm;
+        max-width: 85mm;
+        border-top: 1px solid #000;
+    }
+}
+
+
+/* Phase 3: Final module refinement */
+
+@media screen {
+    body[data-page="reports"] .report-filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 12px;
+        padding: 16px;
+        background: var(--white);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+    }
+
+    body[data-page="reports"] .report-filter-bar label {
+        display: grid;
+        gap: 6px;
+        min-width: 145px;
+        font-size: 12px;
+        color: var(--muted);
+    }
+
+    #report-metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 16px;
+    }
+
+    #report-metrics .metric {
+        min-width: 0;
+        padding: 16px;
+        border-radius: 7px;
+        border-top: 3px solid var(--brand-gold);
+    }
+
+    #report-metrics .metric span {
+        font-size: 12px;
+    }
+
+    #report-metrics .metric strong {
+        font-size: clamp(18px, 1.6vw, 25px);
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+    }
+
+    body[data-page="reports"] .two-columns {
+        align-items: start;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    body[data-page="reports"] .two-columns > .panel {
+        min-width: 0;
+    }
+
+    body[data-page="reports"] .table-wrap {
+        max-height: min(55vh, 480px);
+        overflow: auto;
+    }
+
+    body[data-page="reports"] table {
+        width: 100%;
+        min-width: 100%;
+        white-space: normal;
+    }
+
+    body[data-page="reports"] th,
+    body[data-page="reports"] td {
+        padding: 10px;
+        overflow-wrap: anywhere;
+    }
+
+    body[data-page="reports"] thead th,
+    body[data-page="users"] thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f1f3f5;
+    }
+
+    body[data-page="users"] #search {
+        width: min(100%, 360px);
+    }
+
+    body[data-page="users"] .table-wrap:has(#records) {
+        max-height: min(65vh, 680px);
+        overflow: auto;
+    }
+
+    body[data-page="users"] #records td:last-child {
+        position: sticky;
+        right: 0;
+        z-index: 1;
+        background: var(--white);
+        border-left: 1px solid var(--border);
+        white-space: nowrap;
+    }
+
+    body[data-page="users"] thead th:last-child {
+        right: 0;
+        z-index: 3;
+    }
+
+    .user-status-label {
+        display: inline-block;
+        padding: 4px 9px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .user-status-active {
+        color: #245f3c;
+        background: #e7f4eb;
+    }
+
+    .user-status-inactive {
+        color: #842a2a;
+        background: #fbeaea;
+    }
+
+    .user-editor-dialog {
+        width: min(740px, calc(100% - 28px));
+        max-height: 90vh;
+        padding: 0;
+        border-radius: 10px;
+    }
+
+    .user-editor-dialog .dialog-heading,
+    .user-editor-dialog .dialog-actions {
+        position: sticky;
+        z-index: 3;
+        padding: 16px 22px;
+        margin: 0;
+        background: var(--white);
+    }
+
+    .user-editor-dialog .dialog-heading {
+        top: 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .user-editor-dialog .dialog-actions {
+        bottom: 0;
+        border-top: 1px solid var(--border);
+    }
+
+    .user-editor-dialog .dialog-heading h2 {
+        margin: 0;
+        font-size: 19px;
+    }
+
+    .user-editor-dialog .form-grid {
+        padding: 20px 22px;
+        gap: 16px;
+    }
+
+    .user-editor-dialog .user-password-hint {
+        margin: 0 22px 16px;
+        padding: 12px;
+        border-radius: 5px;
+        background: #f5f6f8;
+    }
+
+    .user-editor-dialog #form-error {
+        margin: 0 22px 12px;
+    }
+
+    .user-editor-dialog #form-error:empty {
+        display: none;
+    }
+}
+
+@media screen and (max-width: 1100px) {
+    #report-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    body[data-page="reports"] .two-columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media screen and (max-width: 560px) {
+    #report-metrics {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    body[data-page="reports"] .report-filter-bar label {
+        width: 100%;
+    }
+
+    body[data-page="users"] #records td:last-child {
+        position: static;
+    }
+
+    body[data-page="users"] thead th:last-child {
+        right: auto;
+    }
+
+    .user-editor-dialog .form-grid {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 14px;
+    }
+}
+
+@media print {
+    body[data-page="reports"] .report-print-header {
+        border-bottom: 1px solid #333;
+        padding-bottom: 4mm;
+    }
+
+    body[data-page="reports"] .report-print-brand {
+        font-size: 12pt;
+        font-weight: 600;
+        margin: 0;
+    }
+
+    body[data-page="reports"] .two-columns {
+        display: block;
+    }
+
+    body[data-page="reports"] .metric,
+    body[data-page="reports"] tr {
+        break-inside: avoid;
+    }
+
+    body[data-page="reports"] .panel h2 {
+        break-after: avoid;
+    }
+
+    body[data-page="reports"] .metric strong {
+        font-size: 14pt;
+        overflow-wrap: anywhere;
+    }
+
+    body[data-page="reports"] #financial-panel .hint {
+        display: block !important;
+        font-size: 9pt;
+    }
+}
+
+
+/* Phase 3: Settings information refinement */
+
+.settings-section h2 {
+    font-size: 18px;
+    padding-left: 10px;
+    border-left: 3px solid var(--brand-gold);
+    margin-bottom: 12px;
+}
+
+.settings-information {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.settings-information > div {
+    min-width: 0;
+    padding: 16px;
+    background: #f8f9fa;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+
+.settings-information dt {
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 6px;
+}
+
+.settings-information dd {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.settings-notice {
+    padding: 14px 16px;
+    margin-top: 12px;
+    background: #f8f9fa;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--brand-gold);
+    border-radius: 6px;
+}
+
+.settings-notice h3 {
+    font-size: 14px;
+    margin: 0 0 6px;
+}
+
+.settings-notice p {
+    margin: 0;
+    line-height: 1.6;
+}
+
+@media screen and (max-width: 560px) {
+    .settings-information {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

@@ -57,7 +57,7 @@
                         <label for="field-cuttingLaborRate">Cutting Labor Rate (₱)<input id="field-cuttingLaborRate" name="cuttingLaborRate" type="number" min="0" max="99999999999.99" step="0.01" value="0.00" required></label>
                         <label for="field-heatPressingLaborRate">Heat Pressing Labor Rate (₱)<input id="field-heatPressingLaborRate" name="heatPressingLaborRate" type="number" min="0" max="99999999999.99" step="0.01" value="0.00" required></label>
                         <label for="field-printingLaborRate">Printing Labor Rate (₱)<input id="field-printingLaborRate" name="printingLaborRate" type="number" min="0" max="99999999999.99" step="0.01" value="0.00" required></label></div><p class="error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button type="submit" class="primary">Save Record</button></div></form></dialog>
-            <dialog id="detail-dialog"><div class="dialog-heading"><h2>Record Details</h2><button id="close-detail" type="button">Close</button></div><div id="detail-content"></div></dialog>
+            <dialog id="detail-dialog" class="record-detail-dialog" aria-labelledby="record-detail-title"><div class="dialog-heading"><h2 id="record-detail-title">Product Details</h2><button id="close-detail" type="button">Close</button></div><div id="detail-content"></div></dialog>
             </main>
         </div>
     </div>

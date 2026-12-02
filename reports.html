@@ -48,9 +48,9 @@
             </header>
             <main class="main-content">
                 <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
-                <div id="report-toolbar" class="toolbar" hidden>
-                    <label>From <input id="date-from" type="date"></label>
-                    <label>To <input id="date-to" type="date"></label>
+                <div id="report-toolbar" class="toolbar report-filter-bar" hidden>
+                    <label>Order date from <input id="date-from" type="date"></label>
+                    <label>Order date to <input id="date-to" type="date"></label>
                     <button id="clear-dates" type="button">Clear Dates</button>
                     <button id="export-csv" class="primary" type="button" disabled>Export CSV</button>
                     <button id="print-report" type="button" disabled>Print</button>
@@ -59,7 +59,7 @@
 
                 <div id="report-content" hidden>
                     <div id="report-print-header" class="report-print-header" hidden>
-                        <h2 id="report-print-title">Jersey Management Report</h2>
+                        <p class="report-print-brand">Danpotch Sportswear</p><h2 id="report-print-title">Jersey Management Report</h2>
                         <p id="report-print-range"></p>
                     </div>
 

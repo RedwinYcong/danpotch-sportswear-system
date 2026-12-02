@@ -293,6 +293,61 @@ document.addEventListener("DOMContentLoaded", function () {
         return wrap;
     }
 
+
+    function productionFields(fields) {
+        const grid = element("dl", null, "record-detail-grid");
+
+        fields.forEach(function (field) {
+            const wrapper = element("div", null, "record-detail-field");
+            wrapper.appendChild(element("dt", field[0]));
+            wrapper.appendChild(element("dd",
+                field[1] === null || field[1] === undefined ||
+                field[1] === "" ? "—" : field[1]));
+            grid.appendChild(wrapper);
+        });
+
+        return grid;
+    }
+
+    function productionTable(headers, rows, emptyMessage) {
+        if (rows.length === 0) {
+            return element("p", emptyMessage, "hint");
+        }
+
+        const wrapper = element("div", null, "prod-table-wrap");
+        wrapper.tabIndex = 0;
+        wrapper.setAttribute("role", "region");
+        wrapper.setAttribute("aria-label", headers.join(", "));
+
+        const table = element("table");
+        const head = element("thead");
+        const headingRow = element("tr");
+
+        headers.forEach(function (header) {
+            const th = element("th", header);
+            th.scope = "col";
+            headingRow.appendChild(th);
+        });
+
+        head.appendChild(headingRow);
+        table.appendChild(head);
+
+        const body = element("tbody");
+
+        rows.forEach(function (values) {
+            const row = element("tr");
+            values.forEach(function (value) {
+                cell(row, value);
+            });
+            body.appendChild(row);
+        });
+
+        table.appendChild(body);
+        wrapper.appendChild(table);
+
+        return wrapper;
+    }
+
     function renderDetail() {
         if (!currentOrder) return;
         const order = currentOrder;
@@ -300,14 +355,37 @@ document.addEventListener("DOMContentLoaded", function () {
         detailTitle.textContent = order.id + " — Production Details";
         detailContent.replaceChildren();
 
-        const info = element("div", null, "summary-line");
-        info.appendChild(element("span", "Status: " + order.orderStatus));
-        info.appendChild(element("span", "Lifecycle: " + order.lifecycle));
-        info.appendChild(element("span", "Customer: " + (order.customerId || "—")));
-        info.appendChild(element("span", "Product: " + (order.productId || "—")));
-        info.appendChild(element("span", "Quantity: " + order.quantity));
-        info.appendChild(element("span", "Due: " + (order.dueDate || "—")));
+        const info = section("Order Information");
+
+        info.appendChild(productionFields([
+            ["Status", order.orderStatus],
+            ["Lifecycle", order.lifecycle],
+            ["Customer", order.customerName || order.customerId || "—"],
+            ["Product", order.productName || order.productId || "—"],
+            ["Team", order.team || "—"],
+            ["Quantity", order.quantity],
+            ["Due date", order.dueDate || "—"]
+        ]));
+
         detailContent.appendChild(info);
+
+        const progress = taskProgress(order);
+        const progressCard = section("Overall Production Progress");
+
+        progressCard.appendChild(element("p",
+            progress.required
+                ? progress.completed + " / " + progress.required + " task pieces completed"
+                : "Production not released"));
+
+        if (progress.required > 0) {
+            const bar = element("progress");
+            bar.max = progress.required;
+            bar.value = Math.min(progress.required, progress.completed);
+            bar.setAttribute("aria-label", "Overall production progress");
+            progressCard.appendChild(bar);
+        }
+
+        detailContent.appendChild(progressCard);
 
         const active = order.lifecycle === "active";
         const fullReadOnly = !active || FULL_READ_ONLY_STATUSES.includes(order.orderStatus);
@@ -328,7 +406,30 @@ document.addEventListener("DOMContentLoaded", function () {
         if (canLabor) actionButton(actions, "Record Labor", openLaborDialog);
         if (canReject) actionButton(actions, "Report Reject", openRejectDialog);
         if (canReject && needsWork) actionButton(actions, "Complete Reject", openRejectCompleteDialog);
-        detailContent.appendChild(actions);
+        if (actions.childElementCount > 0) {
+            detailContent.appendChild(actions);
+        }
+
+        const navigation = element("div", null, "prod-section-nav");
+
+        function addShortcut(label, targetId) {
+            actionButton(navigation, label, function () {
+                const target = byId(targetId);
+                if (target) target.scrollIntoView({ block: "start" });
+            });
+        }
+
+        if ((order.tasks || []).length > 0) {
+            addShortcut("Production Tasks", "prod-task-section");
+        }
+
+        addShortcut("Reject Records", "prod-reject-section");
+
+        if (isOwner && (order.tasks || []).length > 0) {
+            addShortcut("Labor Summary", "prod-labor-section");
+        }
+
+        detailContent.appendChild(navigation);
 
         if (!active) {
             detailContent.appendChild(element("p",
@@ -359,73 +460,111 @@ document.addEventListener("DOMContentLoaded", function () {
                 "the Orders page to create tasks.", "hint"));
         } else {
             const taskGrid = element("div", null, "prod-grid");
+            taskGrid.id = "prod-task-section";
             (order.tasks || []).forEach(function (task) {
                 const card = section(task.taskType + " — " + task.status);
-                card.appendChild(element("p",
-                    "Required: " + task.requiredPieces +
-                    " | Completed: " + task.completedPieces +
-                    " | Remaining: " + Math.max(0, task.requiredPieces - task.completedPieces) +
-                    " | Status: " + task.status));
-                card.appendChild(element("p",
-                    "Started: " + (task.startedAt || "—") + " | Completed: " + (task.completedAt || "—")));
-                if (task.unresolvedRejectQuantity > 0) {
-                    card.appendChild(element("p", "Unresolved rejects: " + task.unresolvedRejectQuantity, "status"));
-                }
-                const assignmentList = element("ul");
-                if ((task.assignments || []).length === 0) {
-                    assignmentList.appendChild(element("li", "No assignments recorded."));
-                } else {
-                    task.assignments.forEach(function (assignment) {
-                        assignmentList.appendChild(element("li",
-                            assignment.employeeName + " — assigned " + assignment.assignedPieces +
-                            ", recorded " + assignment.recordedPieces));
-                    });
-                }
-                card.appendChild(element("h4", "Assignments"));
-                card.appendChild(assignmentList);
+                card.appendChild(productionFields([
+                    ["Required pieces", task.requiredPieces],
+                    ["Completed pieces", task.completedPieces],
+                    ["Remaining pieces", Math.max(0, task.requiredPieces - task.completedPieces)],
+                    ["Status", task.status],
+                    ["Started", task.startedAt || "—"],
+                    ["Completed", task.completedAt || "—"]
+                ]));
 
-                const laborList = element("ul");
-                if ((task.laborEntries || []).length === 0) {
-                    laborList.appendChild(element("li", "No labor recorded."));
-                } else {
-                    task.laborEntries.forEach(function (entry) {
-                        let line = entry.workDate + " — " + laborEmployeeName(entry, task) +
-                            ": " + entry.piecesCompleted + " pcs";
-                        if (isOwner) {
-                            if (validMoney(entry.laborRate) && validMoney(entry.laborCost)) {
-                                line += " | Rate " + formatMoney(entry.laborRate) +
-                                    " | Cost " + formatMoney(entry.laborCost);
-                            } else {
-                                line += " | Cost details unavailable";
-                            }
-                        }
-                        laborList.appendChild(element("li", line + (entry.notes ? " | " + entry.notes : "")));
-                    });
+                if (Number(task.requiredPieces) > 0) {
+                    const bar = element("progress");
+                    bar.max = Number(task.requiredPieces);
+                    bar.value = Math.min(bar.max, Number(task.completedPieces) || 0);
+                    bar.setAttribute("aria-label", task.taskType + " progress");
+                    card.appendChild(bar);
                 }
+
+                if (task.unresolvedRejectQuantity > 0) {
+                    card.appendChild(element("p",
+                        "Unresolved rejects: " + task.unresolvedRejectQuantity, "status"));
+                }
+
+                card.appendChild(element("h4", "Assignments"));
+
+                const assignmentRows = (task.assignments || []).map(function (assignment) {
+                    return [
+                        assignment.employeeName,
+                        assignment.assignedPieces,
+                        assignment.recordedPieces
+                    ];
+                });
+
+                card.appendChild(productionTable(
+                    ["Staff", "Assigned pieces", "Recorded pieces"],
+                    assignmentRows,
+                    "No assignments recorded."
+                ));
+
                 card.appendChild(element("h4", "Labor Entries"));
-                card.appendChild(laborList);
+
+                const laborHeaders = ["Work date", "Staff", "Completed pieces"];
+
+                if (isOwner) {
+                    laborHeaders.push("Rate", "Cost");
+                }
+
+                laborHeaders.push("Notes");
+
+                const laborRows = (task.laborEntries || []).map(function (entry) {
+                    const row = [
+                        entry.workDate,
+                        laborEmployeeName(entry, task),
+                        entry.piecesCompleted
+                    ];
+
+                    if (isOwner) {
+                        const available = validMoney(entry.laborRate) &&
+                            validMoney(entry.laborCost);
+
+                        row.push(
+                            available ? formatMoney(entry.laborRate) : "Unavailable",
+                            available ? formatMoney(entry.laborCost) : "Unavailable"
+                        );
+                    }
+
+                    row.push(entry.notes || "—");
+                    return row;
+                });
+
+                card.appendChild(productionTable(
+                    laborHeaders, laborRows, "No labor recorded."
+                ));
+
                 taskGrid.appendChild(card);
             });
             detailContent.appendChild(taskGrid);
         }
 
         const rejectSection = section("Rejects — " + order.unresolvedRejectCount + " unresolved");
-        const rejectList = element("ul");
-        if ((order.rejects || []).length === 0) {
-            rejectList.appendChild(element("li", "No rejects reported."));
-        } else {
-            order.rejects.forEach(function (reject) {
-                const line = reject.id + " — " + reject.status + " — " + reject.quantity +
-                    " pcs — " + reject.reason + (reject.productionTaskId ? " (" + reject.productionTaskId + ")" : "");
-                rejectList.appendChild(element("li", line +
-                    (reject.resolutionNotes ? " | Resolution: " + reject.resolutionNotes : "")));
-            });
-        }
-        rejectSection.appendChild(rejectList);
+        rejectSection.id = "prod-reject-section";
+
+        const rejectRows = (order.rejects || []).map(function (reject) {
+            return [
+                reject.id,
+                reject.status,
+                reject.quantity,
+                reject.reason,
+                reject.productionTaskId || "—",
+                reject.resolutionNotes || "—"
+            ];
+        });
+
+        rejectSection.appendChild(productionTable(
+            ["Reject ID", "Status", "Quantity", "Reason", "Task", "Resolution"],
+            rejectRows,
+            "No rejects reported."
+        ));
         detailContent.appendChild(rejectSection);
 
         if (isOwner && (order.tasks || []).length > 0) {
             const holder = element("div", null, "prod-summary");
+            holder.id = "prod-labor-section";
             holder.appendChild(element("p", "Loading authorized labor cost summary…", "hint"));
             detailContent.appendChild(holder);
             loadSummary(order.id, generation, holder);
@@ -443,25 +582,36 @@ document.addEventListener("DOMContentLoaded", function () {
             holder.appendChild(element("h3", "Actual Recorded Labor Cost"));
             holder.appendChild(element("p",
                 "This is recorded labor only. It is separate from the order's estimated production cost and is not added to it.", "hint"));
+            const total = data.total && validMoney(data.total.laborCost)
+                ? formatMoney(data.total.laborCost) : "unavailable";
+
+            const totalCard = element("div", null, "prod-total-card");
+            totalCard.appendChild(element("span", "Total actual labor cost"));
+            totalCard.appendChild(element("strong", total));
+            holder.appendChild(totalCard);
+
             const renderRows = function (title, rows, key) {
                 holder.appendChild(element("h4", title));
-                const list = element("ul");
-                (rows || []).forEach(function (row) {
-                    const cost = validMoney(row.laborCost)
-                        ? formatMoney(row.laborCost) : "cost unavailable";
-                    list.appendChild(element("li",
-                        String(row[key] || "—") + " — " + row.piecesCompleted +
-                        " pcs — " + cost));
+
+                const values = (rows || []).map(function (row) {
+                    return [
+                        String(row[key] || "—"),
+                        row.piecesCompleted,
+                        validMoney(row.laborCost)
+                            ? formatMoney(row.laborCost) : "Cost unavailable"
+                    ];
                 });
-                if ((rows || []).length === 0) list.appendChild(element("li", "None."));
-                holder.appendChild(list);
+
+                holder.appendChild(productionTable(
+                    ["Description", "Completed pieces", "Actual labor cost"],
+                    values,
+                    "None."
+                ));
             };
+
             renderRows("By Production Task", data.byTask, "taskType");
             renderRows("By Staff Member", data.byStaff, "employeeName");
             renderRows("By Order", data.byOrder, "orderId");
-            const total = data.total && validMoney(data.total.laborCost)
-                ? formatMoney(data.total.laborCost) : "unavailable";
-            holder.appendChild(element("p", "Total actual labor cost: " + total));
         } catch (error) {
             if (localGeneration === summaryGeneration && generation === detailGeneration) {
                 holder.replaceChildren();

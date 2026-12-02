@@ -11,9 +11,9 @@
     <link rel="stylesheet" href="css/tables.css">
     <script src="js/auth-api.js" defer></script>
     <script src="js/auth-ui.js" defer></script>
-    <script src="js/storage.js" defer></script>
+
     <script src="js/main.js" defer></script>
-    <script src="js/crud-helper.js" defer></script>
+
     <script src="js/settings.js" defer></script>
 </head>
 <body data-page="settings">
@@ -50,7 +50,61 @@
             </header>
             <main class="main-content">
                 <div id="notification" class="notification" role="status" aria-live="polite" hidden></div>
-                <section class="panel"><form id="settings-form" class="form-grid"><label>Business Name<input name="businessName" required></label><label>Contact Number<input name="contact"></label><label>Business Address<input name="address"></label><label>Currency<input value="PHP (₱)" disabled></label><label>Default Order Status<select name="defaultStage"><option>Pending</option><option>Design Preparation</option></select></label><label>Default Low Stock Threshold<input name="threshold" type="number" min="0"></label><div class="full"><button class="primary" type="submit">Save Settings</button></div></form></section><section class="panel"><h2>Data Management</h2><p>Export a backup before importing or resetting records. This prototype stores data only in this browser.</p><div class="toolbar"><button id="export-json">Export JSON Backup</button><label class="file-label">Import JSON Backup<input id="import-json" type="file" accept="application/json,.json"></label><button id="reset-data" class="danger">Reset Demo Data</button></div></section>
+
+                <div id="settings-content" hidden>
+                    <section class="panel settings-section">
+                        <h2>Business Information</h2>
+                        <p class="hint">General information about the business and management system.</p>
+
+                        <dl class="settings-information">
+                            <div>
+                                <dt>Business Name</dt>
+                                <dd>Danpotch Sportswear</dd>
+                            </div>
+                            <div>
+                                <dt>Currency</dt>
+                                <dd>Philippine Peso (PHP)</dd>
+                            </div>
+                            <div>
+                                <dt>System Name</dt>
+                                <dd>Jersey Production Management System</dd>
+                            </div>
+                            <div>
+                                <dt>Database Technology</dt>
+                                <dd>MariaDB</dd>
+                            </div>
+                        </dl>
+                    </section>
+
+                    <section class="panel settings-section">
+                        <h2>Account Information</h2>
+                        <dl class="settings-information">
+                            <div>
+                                <dt>Signed-in User</dt>
+                                <dd id="settings-account-name"></dd>
+                            </div>
+                            <div>
+                                <dt>Account Role</dt>
+                                <dd id="settings-account-role"></dd>
+                            </div>
+                        </dl>
+                        <p class="hint">Available modules and actions depend on your assigned account permissions.</p>
+                    </section>
+
+                    <section class="panel settings-section">
+                        <h2>Data Management</h2>
+
+                        <div class="settings-notice">
+                            <h3>Database Storage</h3>
+                            <p>Business records in the database-backed modules are managed through the server database.</p>
+                        </div>
+
+                        <div class="settings-notice">
+                            <h3>Backup and Recovery</h3>
+                            <p>Database backups and restoration are performed separately by an authorized administrator. This page does not provide database backup, import, or reset controls.</p>
+                        </div>
+                    </section>
+                </div>
             </main>
         </div>
     </div>

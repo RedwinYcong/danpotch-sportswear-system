@@ -45,9 +45,23 @@ document.addEventListener("DOMContentLoaded", function () {
         table.replaceChildren();
         matching.forEach(function (item) {
             const row = document.createElement("tr");
-            [item.fullName, item.username, item.role, item.status].forEach(function (value) {
+            [item.fullName, item.username, item.role].forEach(function (value) {
                 cell(row, value);
             });
+
+            const statusCell = document.createElement("td");
+            const statusLabel = document.createElement("span");
+            statusLabel.className = "user-status-label";
+            statusLabel.textContent = item.status;
+
+            if (item.status === "Active") {
+                statusLabel.classList.add("user-status-active");
+            } else if (item.status === "Inactive") {
+                statusLabel.classList.add("user-status-inactive");
+            }
+
+            statusCell.appendChild(statusLabel);
+            row.appendChild(statusCell);
 
             const actions = document.createElement("td");
             actionButton(actions, "Edit", function () { openEditor(item); });

@@ -97,25 +97,89 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function showDetail(item) {
         const container = document.getElementById("detail-content");
-        const history = item.orders.map(function (order) {
-            return order.id + " (" + money(order.totalValue) + ")";
-        }).join(", ");
-        const lines = [
-            "Customer: " + item.name,
-            "Phone: " + (item.phone || ""),
-            "Email: " + (item.email || ""),
-            "Team: " + (item.team || ""),
-            "Address: " + (item.address || ""),
-            "Notes: " + (item.notes || ""),
-            "Order history: " + (history || "No orders")
-        ];
-
         container.replaceChildren();
-        lines.forEach(function (line) {
+
+        function addSection(title, fields) {
+            const section = document.createElement("section");
+            section.className = "record-detail-section";
+
+            const heading = document.createElement("h3");
+            heading.textContent = title;
+            section.appendChild(heading);
+
+            const grid = document.createElement("dl");
+            grid.className = "record-detail-grid";
+
+            fields.forEach(function (field) {
+                const wrapper = document.createElement("div");
+                wrapper.className = "record-detail-field";
+
+                if (field[2]) {
+                    wrapper.classList.add("record-detail-wide");
+                }
+
+                const label = document.createElement("dt");
+                label.textContent = field[0];
+
+                const value = document.createElement("dd");
+                value.textContent =
+                    field[1] === null ||
+                    field[1] === undefined ||
+                    field[1] === ""
+                        ? "—" : String(field[1]);
+
+                wrapper.append(label, value);
+                grid.appendChild(wrapper);
+            });
+
+            section.appendChild(grid);
+            container.appendChild(section);
+        }
+
+        addSection("Customer Information", [
+            ["Customer", item.name],
+            ["Team", item.team]
+        ]);
+
+        addSection("Contact Information", [
+            ["Phone", item.phone],
+            ["Email", item.email],
+            ["Address", item.address, true]
+        ]);
+
+        const history = document.createElement("section");
+        history.className = "record-detail-section";
+
+        const heading = document.createElement("h3");
+        heading.textContent = "Order History";
+        history.appendChild(heading);
+
+        if (item.orders.length === 0) {
             const paragraph = document.createElement("p");
-            paragraph.textContent = line;
-            container.appendChild(paragraph);
-        });
+            paragraph.textContent = "No orders";
+            history.appendChild(paragraph);
+        } else {
+            item.orders.forEach(function (order) {
+                const row = document.createElement("div");
+                row.className = "record-history-entry record-order-history";
+
+                const id = document.createElement("span");
+                id.textContent = order.id;
+
+                const amount = document.createElement("span");
+                amount.textContent = money(order.totalValue);
+
+                row.append(id, amount);
+                history.appendChild(row);
+            });
+        }
+
+        container.appendChild(history);
+
+        addSection("Notes", [
+            ["Customer notes", item.notes, true]
+        ]);
+
         detail.showModal();
     }
 
