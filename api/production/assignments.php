@@ -12,7 +12,15 @@ try {
     $input = Api::jsonBody();
     Auth::verifyCsrf($input['_csrf'] ?? null);
 
-    Api::success(['assignment' => ProductionService::assign($input, $user)], 201);
+    if (array_key_exists('assignmentId', $input)) {
+        Api::success([
+            'assignment' => ProductionService::updateAssignment($input, $user)
+        ], 200);
+    } else {
+        Api::success([
+            'assignment' => ProductionService::assign($input, $user)
+        ], 201);
+    }
 } catch (ProductionServiceException $exception) {
     Api::error($exception->httpStatus, $exception->errorCode, $exception->safeMessage);
 } catch (Throwable $exception) {

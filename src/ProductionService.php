@@ -306,6 +306,119 @@ final class ProductionService
     }
 
     /**
+     * Owner-only correction of assigned quantity.
+     * Existing employee, task and labor records are preserved.
+     */
+    public static function updateAssignment(array $input, array $user): array
+    {
+        self::rejectUnknownInputs($input, [
+            '_csrf', 'assignmentId', 'assignedPieces'
+        ]);
+        self::assertOwner($user);
+
+        $assignmentId = self::validateId(
+            $input['assignmentId'] ?? null, 'assignment'
+        );
+        $pieces = self::positiveInt(
+            $input['assignedPieces'] ?? null, 'Assigned pieces'
+        );
+
+        return Database::transaction(
+            static function (PDO $pdo) use ($assignmentId, $pieces, $user): array {
+                $hint = self::findAssignment($pdo, $assignmentId);
+                if ($hint === null) {
+                    self::assignmentNotFound();
+                }
+
+                $taskId = (string) $hint['production_task_id'];
+                $order = self::lockOrderForTask($pdo, $taskId);
+                self::assertProductionOrder($order);
+
+                $task = self::lockTask($pdo, $taskId);
+                self::assertTaskEditable($task, $order);
+
+                $assignment = self::lockAssignment($pdo, $assignmentId);
+
+                if ((string) $assignment['production_task_id'] !== $taskId) {
+                    self::conflict(
+                        'ASSIGNMENT_CHANGED',
+                        'The assignment changed. Refresh and try again.'
+                    );
+                }
+
+                $rows = $pdo->prepare(
+                    'SELECT id, assigned_pieces FROM task_assignments '
+                    . 'WHERE production_task_id = :task_id FOR UPDATE'
+                );
+                $rows->execute(['task_id' => $taskId]);
+
+                $otherAssigned = 0;
+                foreach ($rows->fetchAll() as $row) {
+                    if ((string) $row['id'] !== $assignmentId) {
+                        $otherAssigned += (int) ($row['assigned_pieces'] ?? 0);
+                    }
+                }
+
+                $maximum = (int) $task['required_pieces'] - $otherAssigned;
+
+                if ($pieces > $maximum) {
+                    self::conflict(
+                        'ASSIGNED_PIECES_EXCEEDED',
+                        'Total assigned pieces cannot exceed the required task pieces.'
+                    );
+                }
+
+                $recorded = self::lockedAssignmentPieces($pdo, $assignmentId);
+
+                if ($pieces < $recorded) {
+                    self::conflict(
+                        'ASSIGNMENT_BELOW_RECORDED',
+                        'Assigned pieces cannot be lower than recorded completed pieces.'
+                    );
+                }
+
+                $employee = self::activeEmployee(
+                    $pdo, (string) $assignment['employee_id']
+                );
+
+                if ($assignment['assigned_pieces'] !== null
+                    && (int) $assignment['assigned_pieces'] === $pieces) {
+                    return self::hydrateAssignment(
+                        $assignment, $employee['full_name'], $recorded
+                    );
+                }
+
+                $before = self::assignmentAuditValues($assignment);
+
+                $statement = $pdo->prepare(
+                    'UPDATE task_assignments SET assigned_pieces = :pieces '
+                    . 'WHERE id = :id'
+                );
+                $statement->execute([
+                    'pieces' => $pieces,
+                    'id' => $assignmentId,
+                ]);
+
+                $updated = self::lockAssignment($pdo, $assignmentId);
+
+                self::audit(
+                    $pdo,
+                    $user,
+                    'production.assignment.update',
+                    $assignmentId,
+                    $before,
+                    self::assignmentAuditValues($updated),
+                    'task_assignment'
+                );
+
+                return self::hydrateAssignment(
+                    $updated, $employee['full_name'], $recorded
+                );
+            }
+        );
+    }
+
+    /**
      * Record or update one cumulative labor entry for an assignment/work date.
      *
      * @param array<string, mixed> $input

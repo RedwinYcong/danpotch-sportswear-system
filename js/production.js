@@ -102,6 +102,7 @@ document.addEventListener("DOMContentLoaded", function () {
     let mutationPending = false;
     let refreshLocked = false;
     let formOrderId = null;
+    let editingAssignmentId = null;
     let queueGeneration = 0;
     let detailGeneration = 0;
     let summaryGeneration = 0;
@@ -337,7 +338,11 @@ document.addEventListener("DOMContentLoaded", function () {
         rows.forEach(function (values) {
             const row = element("tr");
             values.forEach(function (value) {
-                cell(row, value);
+                if (value instanceof HTMLElement) {
+                    cell(row, "").appendChild(value);
+                } else {
+                    cell(row, value);
+                }
             });
             body.appendChild(row);
         });
@@ -487,16 +492,31 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 card.appendChild(element("h4", "Assignments"));
 
+                const canEditAssignment = canAssign && task.status !== "Completed";
+                const assignmentHeaders = ["Staff", "Assigned pieces", "Recorded pieces"];
+
+                if (canEditAssignment) assignmentHeaders.push("Actions");
+
                 const assignmentRows = (task.assignments || []).map(function (assignment) {
-                    return [
+                    const row = [
                         assignment.employeeName,
                         assignment.assignedPieces,
                         assignment.recordedPieces
                     ];
+
+                    if (canEditAssignment) {
+                        const controls = element("div");
+                        actionButton(controls, "Edit", function () {
+                            openEditAssignmentDialog(task.id, assignment.id);
+                        });
+                        row.push(controls);
+                    }
+
+                    return row;
                 });
 
                 card.appendChild(productionTable(
-                    ["Staff", "Assigned pieces", "Recorded pieces"],
+                    assignmentHeaders,
                     assignmentRows,
                     "No assignments recorded."
                 ));
@@ -655,9 +675,78 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+    function openEditAssignmentDialog(taskId, assignmentId) {
+        if (mutationPending || refreshLocked || !currentOrder || !isOwner ||
+            currentOrder.orderStatus !== "In Production" ||
+            currentOrder.lifecycle !== "active") return;
+
+        const task = (currentOrder.tasks || []).find(function (item) {
+            return item.id === taskId && item.status !== "Completed";
+        });
+
+        if (!task) return;
+
+        const assignment = (task.assignments || []).find(function (item) {
+            return item.id === assignmentId;
+        });
+
+        if (!assignment) return;
+
+        const otherAssigned = (task.assignments || []).reduce(function (sum, item) {
+            return sum + (item.id === assignmentId ? 0 : Number(item.assignedPieces || 0));
+        }, 0);
+
+        const minimum = Math.max(1, Number(assignment.recordedPieces || 0));
+        const maximum = Number(task.requiredPieces) - otherAssigned;
+
+        if (maximum < minimum) {
+            notify("This assignment cannot be edited. Refresh production details.");
+            return;
+        }
+
+        editingAssignmentId = assignment.id;
+        assignmentError.textContent = "";
+
+        byId("assignment-title").textContent = "Edit Staff Assignment";
+        assignmentSave.textContent = "Update Assignment";
+
+        setSelect(assignmentTask, [
+            { value: task.id, label: task.taskType }
+        ], task.id);
+
+        setSelect(assignmentEmployee, [
+            { value: assignment.employeeId, label: assignment.employeeName }
+        ], assignment.employeeId);
+
+        assignmentTask.disabled = true;
+        assignmentEmployee.disabled = true;
+
+        assignmentPieces.min = String(minimum);
+        assignmentPieces.max = String(maximum);
+        assignmentPieces.value = String(assignment.assignedPieces ?? minimum);
+
+        byId("assignment-preview").textContent =
+            "Recorded pieces: " + assignment.recordedPieces +
+            ". Allowed quantity: " + minimum + " to " + maximum + ".";
+
+        formOrderId = currentOrder.id;
+        assignmentDialog.showModal();
+    }
+
     function openAssignmentDialog() {
         if (refreshLocked || !currentOrder || !isOwner || currentOrder.orderStatus !== "In Production" ||
             currentOrder.lifecycle !== "active") return;
+        if (mutationPending) return;
+        editingAssignmentId = null;
+        assignmentTask.disabled = false;
+        assignmentEmployee.disabled = false;
+        assignmentPieces.min = "1";
+        assignmentPieces.removeAttribute("max");
+        byId("assignment-title").textContent = "Assign Staff to a Task";
+        assignmentSave.textContent = "Save Assignment";
+        byId("assignment-preview").textContent =
+            "An employee can be assigned to a task only once. Total assigned pieces cannot exceed the task requirement.";
+
         assignmentError.textContent = "";
         const tasks = (currentOrder.tasks || []).filter(function (task) {
             return task.status !== "Completed";
@@ -808,11 +897,20 @@ document.addEventListener("DOMContentLoaded", function () {
         assignmentError.textContent = "";
         let saved = false;
         try {
-            await DanpotchAuth.request("api/production/assignments.php", "POST", {
-                taskId: assignmentTask.value,
-                employeeId: assignmentEmployee.value,
-                assignedPieces: assignmentPieces.value.trim()
-            });
+            const payload = editingAssignmentId !== null
+                ? {
+                    assignmentId: editingAssignmentId,
+                    assignedPieces: assignmentPieces.value.trim()
+                }
+                : {
+                    taskId: assignmentTask.value,
+                    employeeId: assignmentEmployee.value,
+                    assignedPieces: assignmentPieces.value.trim()
+                };
+
+            await DanpotchAuth.request(
+                "api/production/assignments.php", "POST", payload
+            );
             saved = true;
             await afterMutation(assignmentDialog);
         } catch (error) {

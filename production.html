@@ -70,13 +70,13 @@
 
                 <dialog id="assignment-dialog">
                     <form id="assignment-form">
-                        <div class="dialog-heading"><h2>Assign Staff to a Task</h2><button id="close-assignment" type="button" class="plain">Close</button></div>
+                        <div class="dialog-heading"><h2 id="assignment-title">Assign Staff to a Task</h2><button id="close-assignment" type="button" class="plain">Close</button></div>
                         <div class="form-grid">
                             <label for="assignment-task">Production Task<select id="assignment-task" required></select></label>
                             <label for="assignment-employee">Active Employee<select id="assignment-employee" required></select></label>
                             <label for="assignment-pieces">Assigned Pieces<input id="assignment-pieces" type="number" min="1" step="1" required></label>
                         </div>
-                        <p class="form-preview">An employee can be assigned to a task only once. Total assigned pieces cannot exceed the task requirement.</p>
+                        <p id="assignment-preview" class="form-preview">An employee can be assigned to a task only once. Total assigned pieces cannot exceed the task requirement.</p>
                         <p class="error" id="assignment-error" role="alert"></p>
                         <div class="dialog-actions"><button id="cancel-assignment" type="button">Cancel</button><button id="save-assignment" type="submit" class="primary">Save Assignment</button></div>
                     </form>
