@@ -512,6 +512,13 @@ final class OrderService
                 if ($order['lifecycle'] !== 'active') {
                     self::conflict('ORDER_NOT_ACTIVE', 'Price adjustments require an active order.');
                 }
+                if ($order['order_status'] === 'Completed') {
+                    self::conflict(
+                        'ORDER_COMPLETED',
+                        'Completed orders cannot have price adjustments requested.'
+                    );
+                }
+
                 self::requireActiveAdjustmentUser($pdo, (string) $user['id'], 'Employee');
 
                 $statement = $pdo->prepare(
@@ -645,6 +652,13 @@ final class OrderService
                     if ($order['lifecycle'] !== 'active') {
                         self::conflict('ORDER_NOT_ACTIVE', 'Price adjustments require an active order.');
                     }
+                    if ($order['order_status'] === 'Completed') {
+                        self::conflict(
+                            'ORDER_COMPLETED',
+                            'Completed orders cannot have price adjustments approved.'
+                        );
+                    }
+
                     self::requireActiveAdjustmentUser($pdo, (string) $request['requested_by'], 'Employee');
                     self::assertCurrentPriceAdjustmentSnapshots($request, $order);
 
@@ -835,6 +849,27 @@ final class OrderService
                         ProductionService::assertReadyForCompletion($pdo, $id, $user);
                     } catch (ProductionServiceException $exception) {
                         self::productionFailure($exception);
+                    }
+                }
+
+                // Completion requires full payment. The parent order
+                // remains locked by the status transition transaction.
+                if ($status === 'Completed') {
+                    $paymentStatement = $pdo->prepare(
+                        'SELECT COALESCE(SUM(amount), 0.00) '
+                        . 'FROM payments WHERE order_id = :order_id'
+                    );
+                    $paymentStatement->execute(['order_id' => $id]);
+                    $paymentsReceived = (string) $paymentStatement->fetchColumn();
+
+                    if (self::compareMoney(
+                        $paymentsReceived,
+                        (string) $oldRecord['total_amount']
+                    ) < 0) {
+                        self::conflict(
+                            'ORDER_PAYMENT_INCOMPLETE',
+                            'Please record the remaining payment before completing this order.'
+                        );
                     }
                 }
 

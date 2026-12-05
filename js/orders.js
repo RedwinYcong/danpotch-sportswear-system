@@ -611,7 +611,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 actionButton(actions, "Archive", function () {
                     changeLifecycle(item, "archive");
                 });
-                if (isEmployee) {
+                if (isEmployee && item.status !== "Completed") {
                     if (pendingAdjustment) {
                         actionButton(actions, "Adjustment Pending", function () {});
                         actions.lastElementChild.disabled = true;
